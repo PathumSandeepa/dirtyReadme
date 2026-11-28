@@ -7,7 +7,7 @@ import { BrandLockup } from "../ui/BrandLockup";
 /** Single-row open-source footer shared across Studio pages. */
 export function StudioFooter() {
   return (
-    <footer className="bg-[var(--surface)]">
+    <footer className="border-t border-[var(--line)] bg-[var(--surface)]/75 backdrop-blur-md">
       <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-3 px-4 py-4 text-[13px] text-[var(--text-2)] sm:px-6">
         <span className="inline-flex flex-wrap items-center gap-1.5">
           <BrandLockup size="sm" variant="studio" />

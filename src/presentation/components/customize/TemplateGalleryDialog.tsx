@@ -82,8 +82,10 @@ const TemplatePreviewCard = memo(function TemplatePreviewCard({
       onKeyDown={onKeyDown}
       aria-pressed={isSelected}
       className={cn(
-        "group flex cursor-pointer flex-col overflow-hidden rounded-[12px] p-3 text-left transition-[transform,background-color] duration-150 outline-none hover:-translate-y-0.5 hover:bg-[var(--surface-3)]",
-        isSelected ? "bg-[var(--surface-3)]" : "bg-[var(--surface-2)]"
+        "group flex cursor-pointer flex-col overflow-hidden rounded-[16px] border p-3 text-left transition-[transform,background-color,border-color] duration-150 outline-none hover:-translate-y-0.5 hover:border-[var(--line-strong)] hover:bg-[var(--surface-2)]",
+        isSelected
+          ? "border-[var(--text)]/25 bg-[var(--surface-2)]"
+          : "border-[var(--line)] bg-[var(--surface)]"
       )}
     >
       <div
@@ -259,10 +261,10 @@ export function TemplateGalleryDialog({
   return (
     <DialogPrimitive.Root open={open} onOpenChange={handleOpenChange}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Backdrop className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] transition-opacity duration-150 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0" />
+        <DialogPrimitive.Backdrop className="fixed inset-0 z-50 bg-black/40 backdrop-blur-[3px] transition-opacity duration-150 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0" />
         <DialogPrimitive.Popup
           data-app="studio"
-          className="fixed top-1/2 left-1/2 z-50 flex h-[80vh] w-[min(1040px,94vw)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-[16px] bg-[var(--surface)] text-[var(--text)] shadow-[var(--shadow-float)] outline-none"
+          className="fixed top-1/2 left-1/2 z-50 flex h-[82vh] w-[min(1060px,94vw)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-[24px] border border-[var(--line)] bg-[var(--surface)] text-[var(--text)] shadow-[var(--shadow-float)] outline-none"
         >
           {/* Header */}
           <div className="flex flex-wrap items-center justify-between gap-4 bg-[var(--surface)] px-6 py-4">

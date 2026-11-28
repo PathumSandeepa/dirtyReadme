@@ -75,8 +75,8 @@ export function PagePanel({
   return (
     <div className="flex flex-col gap-5">
       {/* README structure preset */}
-      <div className="flex flex-col gap-3 rounded-[12px] bg-[var(--surface-2)] p-3.5">
-        <span className="text-[13px] font-medium text-[var(--text)]">
+      <div className="flex flex-col gap-3 rounded-[16px] border border-[var(--line)] bg-[var(--surface-2)]/70 p-3.5">
+        <span className="text-[13px] font-semibold text-[var(--text)]">
           README structure preset
         </span>
         <div className="flex flex-col gap-2">
@@ -89,10 +89,10 @@ export function PagePanel({
                 aria-pressed={active}
                 onClick={() => onSelectTemplate(tpl.id)}
                 className={cn(
-                  "flex cursor-pointer items-center gap-3 rounded-[8px] p-2.5 text-left transition-colors duration-150",
+                  "flex cursor-pointer items-center gap-3 rounded-[12px] border p-2.5 text-left transition-colors duration-150",
                   active
-                    ? "bg-[var(--surface-3)]"
-                    : "bg-[var(--surface)] hover:bg-[var(--surface-3)]"
+                    ? "border-[var(--text)]/25 bg-[var(--surface)] shadow-[0_1px_2px_rgba(15,23,42,0.06)]"
+                    : "border-transparent bg-[var(--surface)]/70 hover:border-[var(--line)] hover:bg-[var(--surface)]"
                 )}
               >
                 <StructurePresetWireframe id={tpl.id} />
@@ -116,8 +116,8 @@ export function PagePanel({
       </div>
 
       {/* Badges and links alignment */}
-      <div className="flex flex-col gap-2 rounded-[12px] bg-[var(--surface-2)] p-3.5">
-        <span className="text-[13px] font-medium text-[var(--text)]">
+      <div className="flex flex-col gap-2 rounded-[16px] border border-[var(--line)] bg-[var(--surface-2)]/70 p-3.5">
+        <span className="text-[13px] font-semibold text-[var(--text)]">
           Badges and links alignment
         </span>
         <StudioSegmentedControl<"left" | "center">
@@ -134,7 +134,7 @@ export function PagePanel({
 
       {/* Creature banner width (shown only when a creature or custom banner is visible) */}
       {readmeConfig.showCreatureBanner !== false && (
-        <div className="rounded-[12px] bg-[var(--surface-2)] p-3.5">
+        <div className="rounded-[16px] border border-[var(--line)] bg-[var(--surface-2)]/70 p-3.5">
           <StudioSliderField
             label="Creature banner width"
             value={readmeConfig.imageWidth}

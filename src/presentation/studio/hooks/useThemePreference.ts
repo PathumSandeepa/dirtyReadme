@@ -12,18 +12,18 @@ function normalizeThemePreference(raw: string | null): ThemePreference {
   if (raw === "light" || raw === "dark" || raw === "system") {
     return raw;
   }
-  return "dark";
+  return "light";
 }
 
 export function resolveThemePreference(pref: ThemePreference): ResolvedTheme {
   if (pref === "light") return "light";
   if (pref === "dark") return "dark";
   if (typeof window !== "undefined") {
-    return window.matchMedia("(prefers-color-scheme: light)").matches
-      ? "light"
-      : "dark";
+    return window.matchMedia("(prefers-color-scheme: dark)").matches
+      ? "dark"
+      : "light";
   }
-  return "dark";
+  return "light";
 }
 
 function applyThemeToDocument(pref: ThemePreference) {
@@ -37,13 +37,13 @@ function applyThemeToDocument(pref: ThemePreference) {
 }
 
 function readStoredPreference(): ThemePreference {
-  if (typeof window === "undefined") return "dark";
+  if (typeof window === "undefined") return "light";
   try {
     return normalizeThemePreference(
       window.localStorage.getItem(THEME_STORAGE_KEY)
     );
   } catch {
-    return "dark";
+    return "light";
   }
 }
 
@@ -59,7 +59,7 @@ function subscribe(listener: () => void): () => void {
     };
   }
 
-  const media = window.matchMedia("(prefers-color-scheme: light)");
+  const media = window.matchMedia("(prefers-color-scheme: dark)");
   const handleMediaChange = () => {
     const pref = readStoredPreference();
     if (pref === "system") {
@@ -85,7 +85,7 @@ function subscribe(listener: () => void): () => void {
 }
 
 function getServerSnapshot(): ThemePreference {
-  return "dark";
+  return "light";
 }
 
 export function useThemePreference() {

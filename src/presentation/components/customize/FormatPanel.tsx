@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   AlignCenter,
   AlignLeft,
@@ -146,6 +146,14 @@ export function FormatPanel({ state, actions }: FormatPanelProps) {
   );
   const [linkError, setLinkError] = useState<string | null>(null);
   const disabled = !state.hasEditor;
+
+  useEffect(() => {
+    const nextHref = state.currentLinkHref || "https://";
+    queueMicrotask(() => {
+      setLinkUrlInput(nextHref);
+      setLinkError(null);
+    });
+  }, [state.currentLinkHref]);
 
   const handleLinkSubmit = (e: React.FormEvent) => {
     e.preventDefault();

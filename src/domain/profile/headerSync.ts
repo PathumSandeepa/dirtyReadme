@@ -238,3 +238,29 @@ export function applyHeaderPatchToMarkdown(
 
   return topBlocks.join("\n\n").trim();
 }
+
+/** Replaces the About body below the extracted Header blocks while keeping the Header intact. */
+export function replaceAboutBodyInMarkdown(
+  currentMarkdown: string,
+  nextBodyMarkdown: string
+): string {
+  const parsed = extractHeaderFromMarkdown(currentMarkdown);
+  const hasHeader = Boolean(
+    parsed.title || parsed.roleLine || parsed.specialtyLine
+  );
+  if (!hasHeader) {
+    return nextBodyMarkdown;
+  }
+  const reconstructedHeader = applyHeaderPatchToMarkdown(
+    currentMarkdown.slice(0),
+    {}
+  );
+  const headerOnly = parsed.bodyMarkdown.trim()
+    ? reconstructedHeader
+        .slice(0, reconstructedHeader.lastIndexOf(parsed.bodyMarkdown.trim()))
+        .trim()
+    : reconstructedHeader;
+  const cleanBody = nextBodyMarkdown.trim();
+  if (!cleanBody) return headerOnly;
+  return headerOnly ? `${headerOnly}\n\n${cleanBody}` : cleanBody;
+}

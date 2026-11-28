@@ -5,11 +5,13 @@ import {
   getViewDisplayLabel,
   getVisibleLanguages,
 } from "@/domain/creature/services";
-import type {
-  ReadmeActionLink,
-  ReadmeBadge,
-  ReadmeConfig,
-  TechStackCard,
+import {
+  DEFAULT_SECTION_ORDER,
+  type ReadmeActionLink,
+  type ReadmeBadge,
+  type ReadmeConfig,
+  type ReadmeSectionId,
+  type TechStackCard,
 } from "@/domain/profile/entities";
 import { getPlatformIconById } from "@/domain/profile/platformIcons";
 
@@ -382,6 +384,30 @@ export function buildStructuredProfileMarkdown(
   return parts.join("\n\n");
 }
 
+/** Normalizes a partial or legacy section order so every section ID appears exactly once. */
+export function normalizeSectionOrder(
+  order?: ReadmeSectionId[] | null
+): ReadmeSectionId[] {
+  if (!Array.isArray(order) || order.length === 0) {
+    return [...DEFAULT_SECTION_ORDER];
+  }
+  const valid = new Set<ReadmeSectionId>(DEFAULT_SECTION_ORDER);
+  const seen = new Set<ReadmeSectionId>();
+  const result: ReadmeSectionId[] = [];
+  for (const id of order) {
+    if (valid.has(id) && !seen.has(id)) {
+      seen.add(id);
+      result.push(id);
+    }
+  }
+  for (const id of DEFAULT_SECTION_ORDER) {
+    if (!seen.has(id)) {
+      result.push(id);
+    }
+  }
+  return result;
+}
+
 export function buildGeneratedReadmeMarkdown(
   creature: CreatureConfig,
   readme: ReadmeConfig
@@ -392,24 +418,33 @@ export function buildGeneratedReadmeMarkdown(
     return bannerBlock || buildMarkerSection(creature, readme);
   }
 
-  const parts: string[] = [];
   const isMinimal = readme.templateId === "minimal-header";
+  const order = normalizeSectionOrder(readme.sectionOrder);
+  const sectionMap: Record<ReadmeSectionId, string | null> = {
+    intro: null,
+    stack: null,
+    links: null,
+    creature: null,
+    stats: null,
+  };
 
-  if (
-    readme.profileTextMode === "advanced" ||
-    readme.advancedProfileMarkdown.trim()
-  ) {
-    const advancedResolved = resolveDynamicTokens(
-      readme.advancedProfileMarkdown,
-      creature
-    ).trim();
-    if (advancedResolved) {
-      parts.push(advancedResolved);
-    }
-  } else {
-    const fallbackIntro = buildStructuredProfileMarkdown(creature, readme);
-    if (fallbackIntro) {
-      parts.push(fallbackIntro);
+  if (readme.showIntroSection !== false) {
+    if (
+      readme.profileTextMode === "advanced" ||
+      readme.advancedProfileMarkdown.trim()
+    ) {
+      const advancedResolved = resolveDynamicTokens(
+        readme.advancedProfileMarkdown,
+        creature
+      ).trim();
+      if (advancedResolved) {
+        sectionMap.intro = advancedResolved;
+      }
+    } else {
+      const fallbackIntro = buildStructuredProfileMarkdown(creature, readme);
+      if (fallbackIntro) {
+        sectionMap.intro = fallbackIntro;
+      }
     }
   }
 
@@ -436,7 +471,7 @@ export function buildGeneratedReadmeMarkdown(
       .filter((s): s is string => Boolean(s));
 
     if (cardSections.length > 0) {
-      parts.push(cardSections.join("\n\n"));
+      sectionMap.stack = cardSections.join("\n\n");
     }
   }
 
@@ -454,15 +489,23 @@ export function buildGeneratedReadmeMarkdown(
         return `  <a href="${href}"><img src="${buildActionLinkBadgeUrl(l, creature)}" alt="${l.label}" /></a>`;
       })
       .join("\n");
-    parts.push(`<p align="${readme.align}">\n${linkImages}\n</p>`);
+    sectionMap.links = `<p align="${readme.align}">\n${linkImages}\n</p>`;
   }
 
   if (bannerBlock) {
-    parts.push(bannerBlock);
+    sectionMap.creature = bannerBlock;
   }
 
   if (!isMinimal && readme.includeStatsTable) {
-    parts.push(buildStatsTableSection(creature, readme));
+    sectionMap.stats = buildStatsTableSection(creature, readme);
+  }
+
+  const parts: string[] = [];
+  for (const sectionId of order) {
+    const block = sectionMap[sectionId];
+    if (block) {
+      parts.push(block);
+    }
   }
 
   if (

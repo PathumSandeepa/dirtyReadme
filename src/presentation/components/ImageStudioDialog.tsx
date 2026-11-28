@@ -611,10 +611,10 @@ export function ImageStudioDialog({
                 }
               }}
               className={cn(
-                "flex min-h-[220px] flex-col items-center justify-center gap-3 rounded-[12px] p-6 text-center transition-colors duration-150",
+                "flex min-h-[220px] flex-col items-center justify-center gap-3 rounded-[18px] border border-dashed p-6 text-center transition-colors duration-150",
                 draggingOver
-                  ? "bg-[var(--surface-3)]"
-                  : "bg-[var(--surface-2)]"
+                  ? "border-[var(--ember)] bg-[var(--ember-soft)]"
+                  : "border-[var(--line-strong)] bg-[var(--surface-2)]/70"
               )}
             >
               <div className="flex size-12 items-center justify-center rounded-[12px] bg-[var(--surface)] text-[var(--text)]">

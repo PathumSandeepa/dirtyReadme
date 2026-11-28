@@ -1,42 +1,37 @@
 "use client";
 
 import {
+  forwardRef,
+  useCallback,
   useEffect,
   useImperativeHandle,
   useMemo,
   useRef,
   useState,
-  forwardRef,
 } from "react";
+import { createPortal } from "react-dom";
 import ImageExtension from "@tiptap/extension-image";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { TableKit } from "@tiptap/extension-table";
 import TextAlign from "@tiptap/extension-text-align";
 import { CharacterCount, Placeholder } from "@tiptap/extensions";
-import { EditorContent, useEditor } from "@tiptap/react";
+import { EditorContent, useEditor, type Editor } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
 import StarterKit from "@tiptap/starter-kit";
 import {
   ArrowDown,
   ArrowUp,
-  AlignCenter,
-  AlignLeft,
-  AlignRight,
+  BarChart3,
   Bold,
   Building2,
   Check,
-  CheckSquare,
-  ChevronDown,
-  Clock,
   Code,
-  Columns3,
   Copy,
-  Download,
   Edit3,
-  Eraser,
-  ExternalLink,
   EyeOff,
   FileCode2,
+  FileText,
+  GripVertical,
   Heading,
   Image as ImageIcon,
   Italic,
@@ -46,27 +41,17 @@ import {
   List,
   ListOrdered,
   MapPin,
-  Maximize2,
-  Minimize2,
-  Moon,
-  PanelLeft,
   Pilcrow,
+  Plus,
   Quote,
-  Redo2,
   RefreshCw,
-  RemoveFormatting,
-  RotateCcw,
-  Rows3,
   SeparatorHorizontal,
   Smile,
   Sparkles,
   Strikethrough,
-  Sun,
   Table2,
-  Trash2,
   Underline as UnderlineIcon,
-  Undo2,
-  Unlink,
+  ExternalLink,
 } from "lucide-react";
 import { cn } from "cn";
 import type { CameraView, CreatureConfig } from "@/domain/creature/entities";
@@ -79,19 +64,17 @@ import {
   getVisibleLanguages,
 } from "@/domain/creature/services";
 import {
-  DYNAMIC_TOKENS,
   type CustomImageMemoryAsset,
   type ReadmeBadge,
   type ReadmeConfig,
+  type ReadmeSectionId,
 } from "@/domain/profile/entities";
 import {
-  PROFILE_EDITOR_TEMPLATES,
   markdownToEditorHtml,
   tiptapJsonToGithubMarkdown,
 } from "@/domain/profile/markdownRichText";
 import {
-  buildActionLinkBadgeUrl,
-  buildShieldBadgeUrl,
+  normalizeSectionOrder,
   resolveDynamicTokens,
 } from "@/domain/profile/readmeService";
 import {
@@ -105,46 +88,31 @@ import {
 } from "@/infrastructure/browser/webpEncoder";
 import type { GitHubProfileSnapshot } from "@/infrastructure/github/githubClient";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+import { Switch } from "@/components/ui/switch";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { useDebouncedValue } from "../../studio/hooks/useDebouncedValue";
 import {
   ScaledReadmeViewport,
   type ReadmeZoomMode,
 } from "../../studio/ui/ScaledReadmeViewport";
 import { StudioButton } from "../../studio/ui/StudioButton";
-import {
-  StudioConfirmDialog,
-  StudioDialog,
-} from "../../studio/ui/StudioDialog";
-import { StudioField, StudioInput } from "../../studio/ui/StudioInput";
-import { StudioSegmentedControl } from "../../studio/ui/StudioSegmentedControl";
-import { Switch } from "@/components/ui/switch";
+import { StudioDialog } from "../../studio/ui/StudioDialog";
 import { CreatureAnimatedView } from "../CreatureAnimatedView";
 import { ImageStudioDialog } from "../ImageStudioDialog";
 import { CanvasLinksSection } from "./CanvasLinksSection";
 import { CanvasStackSection } from "./CanvasStackSection";
-import { EditorTopBar } from "./EditorTopBar";
 import type { FormatPanelActions, FormatPanelState } from "./FormatPanel";
-import type { InsertBlockAction } from "./InsertPalette";
+import {
+  DIRTYREADME_BLOCK_MIME,
+  type CanvasDropPayload,
+  type InsertBlockAction,
+} from "./InsertPalette";
 import { TemplateGalleryDialog } from "./TemplateGalleryDialog";
+import type { CanvasWidthMode } from "./ViewOptionsPopover";
 import type { CustomizePartId } from "./customizeTypes";
 
 const StudioImageExtension = ImageExtension.extend({
@@ -161,47 +129,7 @@ const StudioImageExtension = ImageExtension.extend({
   },
 });
 
-type CanvasViewMode = "visual" | "markdown";
-type WidthMode = "github-848" | "fit-pane";
-
-const PROFILE_EMOJIS = [
-  "👋",
-  "🚀",
-  "💻",
-  "⚡",
-  "🧠",
-  "🌱",
-  "🔥",
-  "🛠️",
-  "✨",
-  "🎯",
-  "📫",
-  "🌍",
-  "📚",
-  "🎨",
-  "🤝",
-  "☕",
-  "🧪",
-  "📦",
-  "🛡️",
-  "⭐",
-  "🏆",
-  "💡",
-  "📌",
-  "🔍",
-  "🧩",
-  "🎓",
-  "⚙️",
-  "🌐",
-  "📊",
-  "🖥️",
-  "📱",
-  "💬",
-  "📣",
-  "🎉",
-  "💎",
-  "🐳",
-];
+export type CanvasViewMode = "visual" | "markdown";
 
 function normalizeInputUrl(raw: string): string {
   const trimmed = raw.trim();
@@ -290,7 +218,7 @@ const SLASH_ITEMS: SlashItem[] = [
     label: "Checklist",
     description: "Interactive markdown checkboxes",
     keywords: "check task todo roadmap",
-    icon: <CheckSquare className="size-4" />,
+    icon: <CheckSquareIcon />,
   },
   {
     id: "quote",
@@ -337,7 +265,7 @@ const SLASH_ITEMS: SlashItem[] = [
   {
     id: "stackGroup",
     label: "Tech stack group",
-    description: "Create a new tech badge group below",
+    description: "Create a new tech badge group",
     keywords: "tech stack badges skills group",
     icon: <Layers className="size-4" />,
   },
@@ -357,46 +285,21 @@ const SLASH_ITEMS: SlashItem[] = [
   },
 ];
 
-function ToolbarIconButton({
-  label,
-  tooltip,
-  active = false,
-  disabled = false,
-  onClick,
-  children,
-}: {
-  label: string;
-  tooltip: string;
-  active?: boolean;
-  disabled?: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-
+function CheckSquareIcon() {
   return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <StudioButton
-            variant="ghost"
-            size="icon"
-            active={active}
-            disabled={disabled}
-            onClick={onClick}
-            aria-label={label}
-            className="size-8"
-          />
-        }
-      >
-        {children}
-      </TooltipTrigger>
-      <TooltipContent
-        data-app="studio"
-        className="border-0 bg-[var(--text)] text-[var(--bg)] shadow-[var(--shadow-float)]"
-      >
-        {tooltip}
-      </TooltipContent>
-    </Tooltip>
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="size-4"
+      aria-hidden="true"
+    >
+      <rect width="18" height="18" x="3" y="3" rx="2" />
+      <path d="m9 12 2 2 4-4" />
+    </svg>
   );
 }
 
@@ -427,6 +330,22 @@ const shouldShowBubbleMenu = ({
   return true;
 };
 
+const SECTION_LABELS: Record<ReadmeSectionId, string> = {
+  intro: "Header & About",
+  stack: "Tech Stack",
+  links: "Social Links",
+  creature: "Banner & Creature",
+  stats: "Activity Stats",
+};
+
+interface SectionDragState {
+  sectionId: ReadmeSectionId;
+  fromIndex: number;
+  targetIndex: number;
+  x: number;
+  y: number;
+}
+
 export interface LiveProfileCanvasHandle {
   insertToken: (token: string) => void;
   insertSnippet: (markdown: string) => void;
@@ -455,7 +374,14 @@ interface LiveProfileCanvasProps {
   imageUrlMap: Record<string, string>;
   activeCustomBannerAsset?: CustomImageMemoryAsset | null;
   githubTheme: "light" | "dark";
-  onGithubThemeChange: (theme: "light" | "dark") => void;
+  viewMode: CanvasViewMode;
+  onViewModeChange: (mode: CanvasViewMode) => void;
+  zoomMode: ReadmeZoomMode;
+  onZoomPctChange?: (pct: number) => void;
+  widthMode: CanvasWidthMode;
+  showSidebar: boolean;
+  fullscreen: boolean;
+  onFullscreenChange: (open: boolean) => void;
   onUpdateReadmeField: <K extends keyof ReadmeConfig>(
     key: K,
     value: ReadmeConfig[K]
@@ -484,11 +410,13 @@ interface LiveProfileCanvasProps {
   onSyncFromForm: () => void;
   onRegisterCustomImage: (asset: CustomImageMemoryAsset) => void;
   onSelectView: (view: CameraView) => void;
-  canUndo: boolean;
-  canRedo: boolean;
-  onUndo: () => void;
-  onRedo: () => void;
-  onClearAll: () => void;
+  onReorderSections: (fromIdx: number, toIdx: number) => void;
+  onAddSection: (sectionId: ReadmeSectionId) => void;
+  onToggleSectionVisibility: (
+    sectionId: ReadmeSectionId,
+    visible: boolean
+  ) => void;
+  onRestoreStarter: () => void;
   onShowUndoToast: (message: string) => void;
   onFocusAddToReadme?: () => void;
 }
@@ -511,7 +439,14 @@ export const LiveProfileCanvas = forwardRef<
     imageUrlMap,
     activeCustomBannerAsset,
     githubTheme,
-    onGithubThemeChange,
+    viewMode,
+    onViewModeChange,
+    zoomMode,
+    onZoomPctChange,
+    widthMode,
+    showSidebar,
+    fullscreen,
+    onFullscreenChange,
     onUpdateReadmeField,
     onChangeRawMarkdown,
     onAddStackCard,
@@ -522,29 +457,25 @@ export const LiveProfileCanvas = forwardRef<
     onRemoveBadgeFromCard,
     onMoveBadgeAcrossCards,
     onAddCustomBadgeToCard,
-    onSyncFromForm,
     onRegisterCustomImage,
-    canUndo,
-    canRedo,
-    onUndo,
-    onRedo,
-    onClearAll,
+    onReorderSections,
+    onAddSection,
+    onToggleSectionVisibility,
+    onRestoreStarter,
     onShowUndoToast,
     onFocusAddToReadme,
   },
   ref
 ) {
-  const [viewMode, setViewMode] = useState<CanvasViewMode>("visual");
-  const [showSidebar, setShowSidebar] = useState(false);
-  const [zoomMode, setZoomMode] = useState<ReadmeZoomMode>("fit");
-  const [widthMode, setWidthMode] = useState<WidthMode>("github-848");
   const [fitZoom, setFitZoom] = useState(1);
-  const [fullscreen, setFullscreen] = useState(false);
   const [rawWrapLines, setRawWrapLines] = useState(true);
   const [editRawMode, setEditRawMode] = useState(false);
 
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [editorImageOpen, setEditorImageOpen] = useState(false);
+  const [addSectionOpen, setAddSectionOpen] = useState(false);
+  const [paletteDragOver, setPaletteDragOver] = useState(false);
+
   const [bubbleLinkMode, setBubbleLinkMode] = useState(false);
   const [bubbleLinkInput, setBubbleLinkInput] = useState("https://");
   const [tableRowSize, setTableRowSize] = useState<
@@ -553,11 +484,23 @@ export const LiveProfileCanvas = forwardRef<
   const [tableBorderColor, setTableBorderColor] = useState("");
 
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [webpBusy, setWebpBusy] = useState(false);
-  const [gifBusy, setGifBusy] = useState(false);
+  const webpBusyRef = useRef(false);
+  const gifBusyRef = useRef(false);
 
   const [slashState, setSlashState] = useState<SlashState | null>(null);
   const [slashIndex, setSlashIndex] = useState(0);
+
+  // Section drag-and-drop state
+  const [sectionDrag, setSectionDrag] = useState<SectionDragState | null>(null);
+  const sectionDragRef = useRef<SectionDragState | null>(null);
+  const sectionGhostRef = useRef<HTMLDivElement | null>(null);
+  const sectionRafRef = useRef<number | null>(null);
+  const sectionPendingRef = useRef<{
+    sectionId: ReadmeSectionId;
+    fromIndex: number;
+    startX: number;
+    startY: number;
+  } | null>(null);
 
   const canvasScrollRef = useRef<HTMLDivElement | null>(null);
   const lastEmittedMarkdownRef = useRef<string>(
@@ -565,6 +508,11 @@ export const LiveProfileCanvas = forwardRef<
   );
   const onUpdateFieldRef = useRef(onUpdateReadmeField);
   const onSelectPartRef = useRef(onSelectPart);
+  const onFormatStateChangeRef = useRef(onFormatStateChange);
+  const creatureConfigRef = useRef(creatureConfig);
+  const tableRowSizeRef = useRef(tableRowSize);
+  const tableBorderColorRef = useRef(tableBorderColor);
+  const viewModeRef = useRef(viewMode);
 
   useEffect(() => {
     onUpdateFieldRef.current = onUpdateReadmeField;
@@ -573,6 +521,26 @@ export const LiveProfileCanvas = forwardRef<
   useEffect(() => {
     onSelectPartRef.current = onSelectPart;
   }, [onSelectPart]);
+
+  useEffect(() => {
+    onFormatStateChangeRef.current = onFormatStateChange;
+  }, [onFormatStateChange]);
+
+  useEffect(() => {
+    creatureConfigRef.current = creatureConfig;
+  }, [creatureConfig]);
+
+  useEffect(() => {
+    tableRowSizeRef.current = tableRowSize;
+  }, [tableRowSize]);
+
+  useEffect(() => {
+    tableBorderColorRef.current = tableBorderColor;
+  }, [tableBorderColor]);
+
+  useEffect(() => {
+    viewModeRef.current = viewMode;
+  }, [viewMode]);
 
   const filteredSlashItems = useMemo(() => {
     if (!slashState) return [];
@@ -602,6 +570,51 @@ export const LiveProfileCanvas = forwardRef<
   }, [slashIndex]);
 
   const executeSlashCommandRef = useRef<(item: SlashItem) => void>(() => {});
+  const lastFormatStateJsonRef = useRef("");
+
+  const syncFormatState = useCallback(
+    (activeEditor: Editor | null) => {
+      const nextState: FormatPanelState = {
+        hasEditor: Boolean(activeEditor && viewModeRef.current === "visual"),
+        headingLabel: activeEditor?.isActive("heading", { level: 1 })
+          ? "Heading 1"
+          : activeEditor?.isActive("heading", { level: 2 })
+            ? "Heading 2"
+            : activeEditor?.isActive("heading", { level: 3 })
+              ? "Heading 3"
+              : activeEditor?.isActive("heading", { level: 4 })
+                ? "Heading 4"
+                : "Normal",
+        hasHeadingUnderline: Boolean(
+          activeEditor?.isActive("heading", { level: 1 }) ||
+            activeEditor?.isActive("heading", { level: 2 })
+        ),
+        bold: Boolean(activeEditor?.isActive("bold")),
+        italic: Boolean(activeEditor?.isActive("italic")),
+        underline: Boolean(activeEditor?.isActive("underline")),
+        strike: Boolean(activeEditor?.isActive("strike")),
+        code: Boolean(activeEditor?.isActive("code")),
+        alignLeft: Boolean(activeEditor?.isActive({ textAlign: "left" })),
+        alignCenter: Boolean(activeEditor?.isActive({ textAlign: "center" })),
+        alignRight: Boolean(activeEditor?.isActive({ textAlign: "right" })),
+        bulletList: Boolean(activeEditor?.isActive("bulletList")),
+        orderedList: Boolean(activeEditor?.isActive("orderedList")),
+        taskList: Boolean(activeEditor?.isActive("taskList")),
+        blockquote: Boolean(activeEditor?.isActive("blockquote")),
+        codeBlock: Boolean(activeEditor?.isActive("codeBlock")),
+        inTable: Boolean(activeEditor?.isActive("table")),
+        tableRowSize: tableRowSizeRef.current,
+        tableBorderColor: tableBorderColorRef.current,
+        hasLink: Boolean(activeEditor?.isActive("link")),
+        currentLinkHref: String(activeEditor?.getAttributes("link").href ?? ""),
+      };
+      const serialized = JSON.stringify(nextState);
+      if (serialized === lastFormatStateJsonRef.current) return;
+      lastFormatStateJsonRef.current = serialized;
+      onFormatStateChangeRef.current?.(nextState);
+    },
+    []
+  );
 
   const editor = useEditor({
     immediatelyRender: false,
@@ -635,7 +648,7 @@ export const LiveProfileCanvas = forwardRef<
       }),
       Placeholder.configure({
         placeholder:
-          "Click to write your README intro or type slash to add blocks",
+          "Click to write your README intro or type / to insert blocks...",
       }),
       CharacterCount,
     ],
@@ -685,8 +698,13 @@ export const LiveProfileCanvas = forwardRef<
       const serialized = tiptapJsonToGithubMarkdown(activeEditor.getJSON());
       lastEmittedMarkdownRef.current = serialized;
       onUpdateFieldRef.current("advancedProfileMarkdown", serialized);
+      syncFormatState(activeEditor);
+    },
+    onTransaction: ({ editor: activeEditor }) => {
+      syncFormatState(activeEditor);
     },
     onSelectionUpdate: ({ editor: activeEditor }) => {
+      syncFormatState(activeEditor);
       const { state, view } = activeEditor;
       const { $from, empty } = state.selection;
       if (!empty) {
@@ -724,11 +742,19 @@ export const LiveProfileCanvas = forwardRef<
   });
 
   useEffect(() => {
+    syncFormatState(editor);
+  }, [editor, viewMode, tableRowSize, tableBorderColor, syncFormatState]);
+
+  useEffect(() => {
     executeSlashCommandRef.current = (item: SlashItem) => {
       if (!editor) return;
       const slash = slashStateRef.current;
       if (slash) {
-        editor.chain().focus().deleteRange({ from: slash.from, to: slash.to }).run();
+        editor
+          .chain()
+          .focus()
+          .deleteRange({ from: slash.from, to: slash.to })
+          .run();
       } else {
         editor.chain().focus().run();
       }
@@ -812,7 +838,9 @@ export const LiveProfileCanvas = forwardRef<
 
   useEffect(() => {
     if (!editor) return;
-    if (readmeConfig.advancedProfileMarkdown === lastEmittedMarkdownRef.current) {
+    if (
+      readmeConfig.advancedProfileMarkdown === lastEmittedMarkdownRef.current
+    ) {
       return;
     }
     lastEmittedMarkdownRef.current = readmeConfig.advancedProfileMarkdown;
@@ -835,7 +863,6 @@ export const LiveProfileCanvas = forwardRef<
     }
   };
 
-
   const stage = getEvolutionStage(creatureConfig.commits);
   const meta = getCreatureMeta(creatureConfig.creature);
   const viewLabel = getViewDisplayLabel(
@@ -844,7 +871,6 @@ export const LiveProfileCanvas = forwardRef<
   );
   const visibleLanguages = getVisibleLanguages(creatureConfig);
   const username = creatureConfig.username.trim() || "your-username";
-  const badgeById = new Map(readmeConfig.badges.map((b) => [b.id, b]));
   const enabledLinks = readmeConfig.actionLinks.filter(
     (l) => l.enabled && l.label.trim()
   );
@@ -872,6 +898,10 @@ export const LiveProfileCanvas = forwardRef<
   const intrinsicWidth = showSidebar ? 1200 : 880;
   const zoomPct = Math.round(fitZoom * 100);
 
+  useEffect(() => {
+    onZoomPctChange?.(zoomPct);
+  }, [zoomPct, onZoomPctChange]);
+
   const debouncedMarkdown = useDebouncedValue(readmeMarkdown, 90);
 
   const words = editor?.storage.characterCount?.words() ?? 0;
@@ -879,55 +909,6 @@ export const LiveProfileCanvas = forwardRef<
   const linesCount = readmeConfig.advancedProfileMarkdown
     ? readmeConfig.advancedProfileMarkdown.split(/\r?\n/).length
     : 0;
-
-
-  const currentHeadingLabel = editor?.isActive("heading", { level: 1 })
-    ? "Heading 1"
-    : editor?.isActive("heading", { level: 2 })
-      ? "Heading 2"
-      : editor?.isActive("heading", { level: 3 })
-        ? "Heading 3"
-        : editor?.isActive("heading", { level: 4 })
-          ? "Heading 4"
-          : "Normal";
-
-  const hasHeadingUnderline = Boolean(
-    editor?.isActive("heading", { level: 1 }) ||
-      editor?.isActive("heading", { level: 2 })
-  );
-  const inTable = Boolean(editor?.isActive("table"));
-
-  const lastFormatStateJsonRef = useRef("");
-
-  useEffect(() => {
-    const nextState: FormatPanelState = {
-      hasEditor: Boolean(editor && viewMode === "visual"),
-      headingLabel: currentHeadingLabel,
-      hasHeadingUnderline,
-      bold: Boolean(editor?.isActive("bold")),
-      italic: Boolean(editor?.isActive("italic")),
-      underline: Boolean(editor?.isActive("underline")),
-      strike: Boolean(editor?.isActive("strike")),
-      code: Boolean(editor?.isActive("code")),
-      alignLeft: Boolean(editor?.isActive({ textAlign: "left" })),
-      alignCenter: Boolean(editor?.isActive({ textAlign: "center" })),
-      alignRight: Boolean(editor?.isActive({ textAlign: "right" })),
-      bulletList: Boolean(editor?.isActive("bulletList")),
-      orderedList: Boolean(editor?.isActive("orderedList")),
-      taskList: Boolean(editor?.isActive("taskList")),
-      blockquote: Boolean(editor?.isActive("blockquote")),
-      codeBlock: Boolean(editor?.isActive("codeBlock")),
-      inTable,
-      tableRowSize,
-      tableBorderColor,
-      hasLink: Boolean(editor?.isActive("link")),
-      currentLinkHref: String(editor?.getAttributes("link").href ?? ""),
-    };
-    const serialized = JSON.stringify(nextState);
-    if (serialized === lastFormatStateJsonRef.current) return;
-    lastFormatStateJsonRef.current = serialized;
-    onFormatStateChange?.(nextState);
-  });
 
   const handleCopy = async (id: string, content: string) => {
     await copyToClipboard(content);
@@ -937,33 +918,37 @@ export const LiveProfileCanvas = forwardRef<
     }, 1600);
   };
 
-  const handleExportWebP = async () => {
-    setWebpBusy(true);
+  const handleExportWebP = useCallback(async () => {
+    const cfg = creatureConfigRef.current;
+    webpBusyRef.current = true;
+    onExportBusyChange?.({ webp: true, gif: gifBusyRef.current });
     try {
       const sprite = await loadCreatureSprite(
-        getSpriteKey(creatureConfig.creature, creatureConfig.view)
+        getSpriteKey(cfg.creature, cfg.view)
       );
-      const blob = await encodeAnimatedWebPFromCreature(creatureConfig, sprite);
+      const blob = await encodeAnimatedWebPFromCreature(cfg, sprite);
       downloadBlobFile("creature.webp", blob);
     } finally {
-      setWebpBusy(false);
+      webpBusyRef.current = false;
+      onExportBusyChange?.({ webp: false, gif: gifBusyRef.current });
     }
-  };
+  }, [onExportBusyChange]);
 
-  const handleExportGif = async () => {
-    setGifBusy(true);
-    onExportBusyChange?.({ webp: webpBusy, gif: true });
+  const handleExportGif = useCallback(async () => {
+    const cfg = creatureConfigRef.current;
+    gifBusyRef.current = true;
+    onExportBusyChange?.({ webp: webpBusyRef.current, gif: true });
     try {
       const sprite = await loadCreatureSprite(
-        getSpriteKey(creatureConfig.creature, creatureConfig.view)
+        getSpriteKey(cfg.creature, cfg.view)
       );
-      const blob = await encodeAnimatedGifFromCreature(creatureConfig, sprite);
+      const blob = await encodeAnimatedGifFromCreature(cfg, sprite);
       downloadBlobFile("creature.gif", blob);
     } finally {
-      setGifBusy(false);
-      onExportBusyChange?.({ webp: webpBusy, gif: false });
+      gifBusyRef.current = false;
+      onExportBusyChange?.({ webp: webpBusyRef.current, gif: false });
     }
-  };
+  }, [onExportBusyChange]);
 
   const handleApplyTemplate = (
     templateMarkdown: string,
@@ -973,6 +958,7 @@ export const LiveProfileCanvas = forwardRef<
       applyMode === "append" && readmeConfig.advancedProfileMarkdown.trim()
         ? `${readmeConfig.advancedProfileMarkdown.trim()}\n\n${templateMarkdown}`
         : templateMarkdown;
+    onUpdateReadmeField("showIntroSection", true);
     onUpdateReadmeField("advancedProfileMarkdown", nextMd);
     if (editor) {
       editor
@@ -984,7 +970,7 @@ export const LiveProfileCanvas = forwardRef<
     onShowUndoToast("Template applied");
   };
 
-  const handleToggleHeadingUnderline = () => {
+  const handleToggleHeadingUnderline = useCallback(() => {
     if (!editor) return;
     if (
       editor.isActive("heading", { level: 1 }) ||
@@ -994,155 +980,181 @@ export const LiveProfileCanvas = forwardRef<
     } else {
       editor.chain().focus().setHeading({ level: 2 }).run();
     }
-  };
+  }, [editor]);
+
+  const insertBlockAction = useCallback(
+    (action: InsertBlockAction) => {
+      if (action === "image") {
+        onUpdateReadmeField("showIntroSection", true);
+        setEditorImageOpen(true);
+        return;
+      }
+      if (action === "stackGroup") {
+        const newId = onAddStackCard("Tech stack");
+        onSelectPart("stack", newId);
+        return;
+      }
+      if (action === "linkButtons") {
+        onAddSection("links");
+        onSelectPart("links");
+        return;
+      }
+      if (action === "creatureBanner") {
+        onAddSection("creature");
+        onSelectPart("creature");
+        return;
+      }
+      onUpdateReadmeField("showIntroSection", true);
+      onViewModeChange("visual");
+      if (!editor) return;
+      const applyHeading = (level: 1 | 2 | 3 | 4) => {
+        const { from, to, empty, $from, $to } = editor.state.selection;
+        if (
+          !empty &&
+          $from.sameParent($to) &&
+          (from > $from.start() || to < $to.end())
+        ) {
+          const splitStart = from > $from.start();
+          const splitEnd = to < $to.end();
+          editor
+            .chain()
+            .focus()
+            .command(({ tr }) => {
+              if (splitEnd) tr.split(to);
+              if (splitStart) tr.split(from);
+              return true;
+            })
+            .setTextSelection(splitStart ? from + 2 : from)
+            .setHeading({ level })
+            .run();
+          return;
+        }
+        editor.chain().focus().toggleHeading({ level }).run();
+      };
+      const chain = editor.chain().focus();
+      switch (action) {
+        case "h1":
+          applyHeading(1);
+          break;
+        case "h2":
+          applyHeading(2);
+          break;
+        case "h3":
+          applyHeading(3);
+          break;
+        case "paragraph":
+          chain.setParagraph().run();
+          break;
+        case "quote":
+          chain.toggleBlockquote().run();
+          break;
+        case "bulletList":
+          chain.toggleBulletList().run();
+          break;
+        case "orderedList":
+          chain.toggleOrderedList().run();
+          break;
+        case "taskList":
+          chain.toggleTaskList().run();
+          break;
+        case "table":
+          chain.insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();
+          break;
+        case "divider":
+          chain.setHorizontalRule().run();
+          break;
+        case "link":
+          onEditorFocus?.();
+          break;
+        case "codeBlock":
+          chain.toggleCodeBlock().run();
+          break;
+      }
+    },
+    [
+      editor,
+      onAddSection,
+      onAddStackCard,
+      onEditorFocus,
+      onSelectPart,
+      onUpdateReadmeField,
+      onViewModeChange,
+    ]
+  );
+
+  const insertSnippetByIdAction = useCallback(
+    (snippetId: "status" | "roadmap" | "visitors") => {
+      onUpdateReadmeField("showIntroSection", true);
+      onViewModeChange("visual");
+      const activeUser =
+        creatureConfigRef.current.username.trim() || "your-username";
+      if (snippetId === "status") {
+        editor
+          ?.chain()
+          .focus()
+          .insertContent(
+            markdownToEditorHtml(
+              [
+                "- Currently building open source web tools",
+                "- Learning distributed systems",
+                "- Reach me through GitHub or Email",
+              ].join("\n"),
+              imageUrlMap
+            )
+          )
+          .run();
+      } else if (snippetId === "roadmap") {
+        editor
+          ?.chain()
+          .focus()
+          .insertContent(
+            markdownToEditorHtml(
+              [
+                "- [x] Shipped v1.0 open source release",
+                "- [ ] Exploring distributed systems",
+              ].join("\n"),
+              imageUrlMap
+            )
+          )
+          .run();
+      } else {
+        editor
+          ?.chain()
+          .focus()
+          .insertContent(
+            markdownToEditorHtml(
+              `![Profile views](https://komarev.com/ghpvc/?username=${encodeURIComponent(activeUser)}&color=58D6B0&style=for-the-badge)`,
+              imageUrlMap
+            )
+          )
+          .run();
+      }
+    },
+    [editor, imageUrlMap, onUpdateReadmeField, onViewModeChange]
+  );
 
   useImperativeHandle(
     ref,
     () => ({
       insertToken: (token: string) => {
-        setViewMode("visual");
+        onUpdateReadmeField("showIntroSection", true);
+        onViewModeChange("visual");
         editor?.chain().focus().insertContent(token).run();
       },
       insertSnippet: (markdown: string) => {
-        setViewMode("visual");
+        onUpdateReadmeField("showIntroSection", true);
+        onViewModeChange("visual");
         editor
           ?.chain()
           .focus()
           .insertContent(markdownToEditorHtml(markdown, imageUrlMap))
           .run();
       },
-      insertSnippetById: (snippetId: "status" | "roadmap" | "visitors") => {
-        setViewMode("visual");
-        if (snippetId === "status") {
-          editor
-            ?.chain()
-            .focus()
-            .insertContent(
-              markdownToEditorHtml(
-                [
-                  "- Currently building open source web tools",
-                  "- Learning distributed systems",
-                  "- Reach me through GitHub or Email",
-                ].join("\n"),
-                imageUrlMap
-              )
-            )
-            .run();
-        } else if (snippetId === "roadmap") {
-          editor
-            ?.chain()
-            .focus()
-            .insertContent(
-              markdownToEditorHtml(
-                [
-                  "- [x] Shipped v1.0 open source release",
-                  "- [ ] Exploring distributed systems",
-                ].join("\n"),
-                imageUrlMap
-              )
-            )
-            .run();
-        } else {
-          editor
-            ?.chain()
-            .focus()
-            .insertContent(
-              markdownToEditorHtml(
-                `![Profile views](https://komarev.com/ghpvc/?username=${encodeURIComponent(username)}&color=58D6B0&style=for-the-badge)`,
-                imageUrlMap
-              )
-            )
-            .run();
-        }
-      },
-      insertBlock: (action: InsertBlockAction) => {
-        if (action === "image") {
-          setEditorImageOpen(true);
-          return;
-        }
-        if (action === "stackGroup") {
-          const newId = onAddStackCard("Tech stack");
-          onSelectPart("stack", newId);
-          return;
-        }
-        if (action === "linkButtons") {
-          onUpdateReadmeField("showLinksRow", true);
-          onSelectPart("links");
-          return;
-        }
-        if (action === "creatureBanner") {
-          onUpdateReadmeField("showCreatureBanner", true);
-          onSelectPart("creature");
-          return;
-        }
-        setViewMode("visual");
-        if (!editor) return;
-        const applyHeading = (level: 1 | 2 | 3 | 4) => {
-          const { from, to, empty, $from, $to } = editor.state.selection;
-          if (
-            !empty &&
-            $from.sameParent($to) &&
-            (from > $from.start() || to < $to.end())
-          ) {
-            const splitStart = from > $from.start();
-            const splitEnd = to < $to.end();
-            editor
-              .chain()
-              .focus()
-              .command(({ tr }) => {
-                if (splitEnd) tr.split(to);
-                if (splitStart) tr.split(from);
-                return true;
-              })
-              .setTextSelection(splitStart ? from + 2 : from)
-              .setHeading({ level })
-              .run();
-            return;
-          }
-          editor.chain().focus().toggleHeading({ level }).run();
-        };
-        const chain = editor.chain().focus();
-        switch (action) {
-          case "h1":
-            applyHeading(1);
-            break;
-          case "h2":
-            applyHeading(2);
-            break;
-          case "h3":
-            applyHeading(3);
-            break;
-          case "paragraph":
-            chain.setParagraph().run();
-            break;
-          case "quote":
-            chain.toggleBlockquote().run();
-            break;
-          case "bulletList":
-            chain.toggleBulletList().run();
-            break;
-          case "orderedList":
-            chain.toggleOrderedList().run();
-            break;
-          case "taskList":
-            chain.toggleTaskList().run();
-            break;
-          case "table":
-            chain.insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();
-            break;
-          case "divider":
-            chain.setHorizontalRule().run();
-            break;
-          case "link":
-            onEditorFocus?.();
-            break;
-          case "codeBlock":
-            chain.toggleCodeBlock().run();
-            break;
-        }
-      },
+      insertSnippetById: insertSnippetByIdAction,
+      insertBlock: insertBlockAction,
       insertEmoji: (emoji: string) => {
-        setViewMode("visual");
+        onUpdateReadmeField("showIntroSection", true);
+        onViewModeChange("visual");
         editor?.chain().focus().insertContent(emoji).run();
       },
       openTemplates: () => setTemplatesOpen(true),
@@ -1223,7 +1235,10 @@ export const LiveProfileCanvas = forwardRef<
               let cellDepth = -1;
               for (let d = $from.depth; d > 0; d--) {
                 const name = $from.node(d).type.name;
-                if (cellDepth === -1 && (name === "tableCell" || name === "tableHeader")) {
+                if (
+                  cellDepth === -1 &&
+                  (name === "tableCell" || name === "tableHeader")
+                ) {
                   cellDepth = d;
                 } else if (rowDepth === -1 && name === "tableRow") {
                   rowDepth = d;
@@ -1259,8 +1274,187 @@ export const LiveProfileCanvas = forwardRef<
         setTableBorderColor,
       }),
     }),
-    [editor, imageUrlMap, onAddStackCard, onEditorFocus, onSelectPart, onUpdateReadmeField]
+    [
+      editor,
+      handleExportGif,
+      handleExportWebP,
+      handleToggleHeadingUnderline,
+      imageUrlMap,
+      insertBlockAction,
+      insertSnippetByIdAction,
+      onUpdateReadmeField,
+      onViewModeChange,
+    ]
   );
+
+  // Determine ordered visible sections
+  const sectionOrder = useMemo(
+    () => normalizeSectionOrder(readmeConfig.sectionOrder),
+    [readmeConfig.sectionOrder]
+  );
+
+  const visibleSectionIds = useMemo(() => {
+    if (isMarkerOnly) {
+      return readmeConfig.showCreatureBanner !== false ? (["creature"] as ReadmeSectionId[]) : [];
+    }
+    return sectionOrder.filter((id) => {
+      switch (id) {
+        case "intro":
+          return readmeConfig.showIntroSection !== false;
+        case "stack":
+          return (
+            !isMinimal &&
+            readmeConfig.stackCards.some((c) => c.visible !== false)
+          );
+        case "links":
+          return (
+            !isMinimal &&
+            readmeConfig.showLinksRow !== false &&
+            enabledLinks.length > 0
+          );
+        case "creature":
+          return readmeConfig.showCreatureBanner !== false;
+        case "stats":
+          return !isMinimal && Boolean(readmeConfig.includeStatsTable);
+      }
+    });
+  }, [
+    enabledLinks.length,
+    isMarkerOnly,
+    isMinimal,
+    readmeConfig.includeStatsTable,
+    readmeConfig.showCreatureBanner,
+    readmeConfig.showIntroSection,
+    readmeConfig.showLinksRow,
+    readmeConfig.stackCards,
+    sectionOrder,
+  ]);
+
+  const hiddenSectionIds = useMemo(() => {
+    const visibleSet = new Set(visibleSectionIds);
+    return sectionOrder.filter((id) => !visibleSet.has(id));
+  }, [sectionOrder, visibleSectionIds]);
+
+  const latestSectionRefs = useRef({
+    sectionOrder,
+    onReorderSections,
+  });
+  useEffect(() => {
+    latestSectionRefs.current = { sectionOrder, onReorderSections };
+  });
+
+  // Pointer-based section drag-and-drop reordering on canvas
+  useEffect(() => {
+    const handlePointerMove = (event: PointerEvent) => {
+      const pending = sectionPendingRef.current;
+      const active = sectionDragRef.current;
+      if (pending && !active) {
+        if (
+          Math.hypot(
+            event.clientX - pending.startX,
+            event.clientY - pending.startY
+          ) < 6
+        ) {
+          return;
+        }
+        const initial: SectionDragState = {
+          sectionId: pending.sectionId,
+          fromIndex: pending.fromIndex,
+          targetIndex: pending.fromIndex,
+          x: event.clientX,
+          y: event.clientY,
+        };
+        sectionDragRef.current = initial;
+        setSectionDrag(initial);
+        return;
+      }
+      if (!active) return;
+      const cx = event.clientX;
+      const cy = event.clientY;
+      if (sectionGhostRef.current) {
+        sectionGhostRef.current.style.transform = `translate3d(${cx + 14}px, ${cy + 14}px, 0)`;
+      }
+      if (sectionRafRef.current !== null) return;
+      sectionRafRef.current = window.requestAnimationFrame(() => {
+        sectionRafRef.current = null;
+        const curr = sectionDragRef.current;
+        if (!curr) return;
+        const nodes = document.querySelectorAll<HTMLElement>(
+          "[data-readme-section-wrapper]"
+        );
+        let bestIdx = curr.targetIndex;
+        let bestDist = Infinity;
+        nodes.forEach((node) => {
+          const orderIdxStr = node.dataset.sectionOrderIndex;
+          if (orderIdxStr === undefined) return;
+          const idx = Number(orderIdxStr);
+          const rect = node.getBoundingClientRect();
+          const midY = rect.top + rect.height / 2;
+          const dist = Math.abs(cy - midY);
+          if (dist < bestDist) {
+            bestDist = dist;
+            bestIdx = idx;
+          }
+        });
+        if (bestIdx !== curr.targetIndex) {
+          const updated = { ...curr, targetIndex: bestIdx };
+          sectionDragRef.current = updated;
+          setSectionDrag(updated);
+        }
+      });
+    };
+
+    const handlePointerUp = () => {
+      if (sectionRafRef.current !== null) {
+        window.cancelAnimationFrame(sectionRafRef.current);
+        sectionRafRef.current = null;
+      }
+      sectionPendingRef.current = null;
+      const finished = sectionDragRef.current;
+      if (!finished) return;
+      sectionDragRef.current = null;
+      setSectionDrag(null);
+      if (finished.fromIndex !== finished.targetIndex) {
+        latestSectionRefs.current.onReorderSections(
+          finished.fromIndex,
+          finished.targetIndex
+        );
+      }
+    };
+
+    window.addEventListener("pointermove", handlePointerMove);
+    window.addEventListener("pointerup", handlePointerUp);
+    window.addEventListener("pointercancel", handlePointerUp);
+    return () => {
+      if (sectionRafRef.current !== null) {
+        window.cancelAnimationFrame(sectionRafRef.current);
+      }
+      window.removeEventListener("pointermove", handlePointerMove);
+      window.removeEventListener("pointerup", handlePointerUp);
+      window.removeEventListener("pointercancel", handlePointerUp);
+    };
+  }, []);
+
+  const handlePaletteDrop = (e: React.DragEvent) => {
+    const raw = e.dataTransfer.getData(DIRTYREADME_BLOCK_MIME);
+    if (!raw) return;
+    e.preventDefault();
+    setPaletteDragOver(false);
+    try {
+      const payload = JSON.parse(raw) as CanvasDropPayload;
+      if (payload.kind === "block") {
+        insertBlockAction(payload.action);
+      } else if (payload.kind === "snippet") {
+        insertSnippetByIdAction(payload.snippetId);
+      } else if (payload.kind === "token") {
+        onUpdateReadmeField("showIntroSection", true);
+        onViewModeChange("visual");
+        editor?.chain().focus().insertContent(payload.token).run();
+      }
+    } catch {
+      // Ignore malformed drop payloads
+    }
+  };
 
   const tableRowPadding =
     tableRowSize === "compact"
@@ -1270,6 +1464,104 @@ export const LiveProfileCanvas = forwardRef<
         : tableRowSize === "tall"
           ? "16px"
           : "6px";
+
+  const isBlankCanvas =
+    visibleSectionIds.length === 0 ||
+    (visibleSectionIds.length === 1 &&
+      visibleSectionIds[0] === "intro" &&
+      readmeConfig.advancedProfileMarkdown.trim() === "" &&
+      readmeConfig.stackCards.filter((c) => c.visible !== false).length === 0 &&
+      enabledLinks.length === 0 &&
+      readmeConfig.showCreatureBanner === false &&
+      !readmeConfig.includeStatsTable);
+
+  const renderSectionToolbar = (
+    secId: ReadmeSectionId,
+    orderIdx: number,
+    visIdx: number,
+    totalVis: number,
+    onEditClick: () => void
+  ) => (
+    <div
+      onClick={(e) => e.stopPropagation()}
+      className="pointer-events-none absolute -top-3.5 left-3 right-3 z-20 flex items-center justify-between gap-2 opacity-0 transition-opacity duration-150 group-hover/sec:pointer-events-auto group-hover/sec:opacity-100 group-focus-within/sec:pointer-events-auto group-focus-within/sec:opacity-100"
+    >
+      <button
+        type="button"
+        aria-label={`Drag ${SECTION_LABELS[secId]} section to reorder`}
+        title="Drag to reorder section"
+        style={{ touchAction: "none" }}
+        onPointerDown={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          sectionPendingRef.current = {
+            sectionId: secId,
+            fromIndex: orderIdx,
+            startX: e.clientX,
+            startY: e.clientY,
+          };
+        }}
+        className="inline-flex h-6 cursor-grab items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--surface)] px-2 text-[11px] font-medium text-[var(--text-2)] shadow-[var(--shadow-float)] hover:text-[var(--text)] active:cursor-grabbing"
+      >
+        <GripVertical className="size-3" />
+        <span>{SECTION_LABELS[secId]}</span>
+      </button>
+
+      <div className="flex items-center gap-0.5 rounded-full border border-[var(--line)] bg-[var(--surface)] p-0.5 shadow-[var(--shadow-float)]">
+        <button
+          type="button"
+          onClick={onEditClick}
+          className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-full px-2 text-[11px] font-medium text-[var(--text)] hover:bg-[var(--surface-2)]"
+        >
+          <Edit3 className="size-3" />
+          <span>Edit</span>
+        </button>
+
+        {visIdx > 0 && (
+          <button
+            type="button"
+            aria-label={`Move ${SECTION_LABELS[secId]} up`}
+            onClick={() => {
+              const prevSecId = visibleSectionIds[visIdx - 1];
+              const targetOrderIdx = sectionOrder.indexOf(prevSecId);
+              if (targetOrderIdx !== -1) {
+                onReorderSections(orderIdx, targetOrderIdx);
+              }
+            }}
+            className="flex size-6 cursor-pointer items-center justify-center rounded-full text-[var(--text-2)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
+          >
+            <ArrowUp className="size-3" />
+          </button>
+        )}
+
+        {visIdx < totalVis - 1 && (
+          <button
+            type="button"
+            aria-label={`Move ${SECTION_LABELS[secId]} down`}
+            onClick={() => {
+              const nextSecId = visibleSectionIds[visIdx + 1];
+              const targetOrderIdx = sectionOrder.indexOf(nextSecId);
+              if (targetOrderIdx !== -1) {
+                onReorderSections(orderIdx, targetOrderIdx);
+              }
+            }}
+            className="flex size-6 cursor-pointer items-center justify-center rounded-full text-[var(--text-2)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
+          >
+            <ArrowDown className="size-3" />
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={() => onToggleSectionVisibility(secId, false)}
+          aria-label={`Hide ${SECTION_LABELS[secId]}`}
+          className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-full px-2 text-[11px] text-[var(--text-2)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
+        >
+          <EyeOff className="size-3" />
+        </button>
+      </div>
+    </div>
+  );
 
   const readmeBoxContent = (isModalFullscreen: boolean) => {
     const innerContent = (
@@ -1294,7 +1586,7 @@ export const LiveProfileCanvas = forwardRef<
       >
         {/* Optional Read-only GitHub Sidebar */}
         {showSidebar && !isModalFullscreen && (
-          <aside className="flex w-[296px] flex-col gap-4 rounded-[6px] border border-[var(--gh-border)] bg-[var(--gh-bg)] p-4 text-[var(--gh-text)]">
+          <aside className="flex w-[296px] flex-col gap-4 rounded-[12px] border border-[var(--gh-border)] bg-[var(--gh-bg)] p-4 text-[var(--gh-text)]">
             {snapshot?.avatarUrl ? (
               <img
                 src={snapshot.avatarUrl}
@@ -1358,16 +1650,17 @@ export const LiveProfileCanvas = forwardRef<
                   </span>
                 </div>
               )}
-
             </div>
           </aside>
         )}
 
-        {/* Authentic 848px GitHub README Box (880px = 848px content + 16px horizontal padding) */}
+        {/* Authentic 848px GitHub README Box */}
         <div
           className={cn(
-            "rounded-[6px] border border-[var(--gh-border)] bg-[var(--gh-bg)] text-[var(--gh-text)]",
-            !isModalFullscreen && widthMode === "fit-pane" ? "w-full" : "w-[880px]"
+            "overflow-hidden rounded-[12px] border border-[var(--gh-border)] bg-[var(--gh-bg)] text-[var(--gh-text)]",
+            !isModalFullscreen && widthMode === "fit-pane"
+              ? "w-full"
+              : "w-[880px]"
           )}
         >
           <div className="flex items-center justify-between border-b border-[var(--gh-border)] bg-[var(--gh-surface)] px-4 py-2 text-[12px] text-[var(--gh-muted)]">
@@ -1376,12 +1669,12 @@ export const LiveProfileCanvas = forwardRef<
             </span>
             <span className="tabular-nums">
               {!isModalFullscreen && widthMode === "fit-pane"
-                ? "Fit width"
-                : "GitHub width 848px"}
+                ? "Fluid width"
+                : "GitHub 848px"}
             </span>
           </div>
 
-          <div className="px-1.5 py-3">
+          <div className="px-2 py-4 sm:px-3">
             <div
               className={cn(
                 "flex flex-col gap-5",
@@ -1390,529 +1683,755 @@ export const LiveProfileCanvas = forwardRef<
                   : "mx-auto w-full max-w-[848px]"
               )}
             >
-              {/* 1. Header and About in-place TipTap surface */}
-              {!isMarkerOnly && (
-                <div
-                  data-canvas-section="intro"
-                  onClick={() => {
-                    if (activePart !== "header" && activePart !== "about") {
-                      onSelectPart("about");
-                    }
-                  }}
-                  className={cn(
-                    "gh-markdown-body rounded-[8px] px-2 py-1 transition-colors duration-150",
-                    (activePart === "header" || activePart === "about") &&
-                      "bg-[var(--gh-surface)]/45"
-                  )}
-                >
-                  {editor && (
-                    <BubbleMenu
-                      editor={editor}
-                      options={BUBBLE_MENU_OPTIONS}
-                      appendTo={getBubbleMenuContainer}
-                      updateDelay={100}
-                      shouldShow={shouldShowBubbleMenu}
-                      className="z-50 flex flex-wrap items-center gap-0.5 rounded-[10px] bg-[var(--surface)] p-1 text-[var(--text)] shadow-[var(--shadow-float)]"
-                    >
-                      {editor.isActive("image") &&
-                      String(editor.getAttributes("image").src ?? "").includes(
-                        "komarev.com/ghpvc"
-                      ) ? (
-                        <div className="flex items-center gap-1.5 px-1.5 py-0.5">
-                          <span className="text-[11px] font-medium text-[var(--text-2)]">
-                            Color
-                          </span>
-                          {[
-                            "58D6B0",
-                            "3B82F6",
-                            "F28C4B",
-                            "A78BFA",
-                            "EF4444",
-                            "18181B",
-                          ].map((hex) => {
-                            const currentSrc = String(
-                              editor.getAttributes("image").src ?? ""
-                            );
-                            const active = currentSrc
-                              .toUpperCase()
-                              .includes(`color=${hex}`);
-                            return (
-                              <button
-                                key={hex}
-                                type="button"
-                                aria-label={`Set visitor counter color #${hex}`}
-                                onClick={() => {
-                                  const nextSrc = currentSrc.includes("color=")
-                                    ? currentSrc.replace(
-                                        /color=[0-9a-fA-F]+/i,
-                                        `color=${hex}`
-                                      )
-                                    : `${currentSrc}&color=${hex}`;
-                                  editor
-                                    .chain()
-                                    .focus()
-                                    .updateAttributes("image", { src: nextSrc })
-                                    .run();
-                                }}
-                                style={{ backgroundColor: `#${hex}` }}
-                                className={cn(
-                                  "size-5 cursor-pointer rounded-full transition-transform hover:scale-110",
-                                  active && "ring-2 ring-[var(--text)] ring-offset-1 ring-offset-[var(--surface)]"
-                                )}
-                              />
-                            );
-                          })}
-                          <label className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-[6px] bg-[var(--surface-2)] px-1.5 text-[11px] text-[var(--text)]">
-                            <input
-                              type="color"
-                              aria-label="Custom visitor counter color"
-                              defaultValue="#58D6B0"
-                              onChange={(e) => {
-                                const hex = e.target.value
-                                  .replace("#", "")
-                                  .toUpperCase();
-                                const currentSrc = String(
-                                  editor.getAttributes("image").src ?? ""
-                                );
-                                const nextSrc = currentSrc.includes("color=")
-                                  ? currentSrc.replace(
-                                      /color=[0-9a-fA-F]+/i,
-                                      `color=${hex}`
-                                    )
-                                  : `${currentSrc}&color=${hex}`;
-                                editor
-                                  .chain()
-                                  .focus()
-                                  .updateAttributes("image", { src: nextSrc })
-                                  .run();
-                              }}
-                              className="size-4 cursor-pointer border-0 bg-transparent p-0"
-                            />
-                          </label>
-                        </div>
-                      ) : (
-                        <>
-                      <button
-                        type="button"
-                        onClick={() => editor.chain().focus().setParagraph().run()}
-                        className={cn(
-                          "h-7 cursor-pointer rounded-[6px] px-2 text-[12px] font-medium transition-colors duration-150",
-                          editor.isActive("paragraph")
-                            ? "bg-[var(--surface-3)] text-[var(--text)]"
-                            : "text-[var(--text-2)] hover:text-[var(--text)]"
-                        )}
-                      >
-                        Text
-                      </button>
-                      {([1, 2, 3] as const).map((lvl) => (
+              {/* Blank / Start-from-Scratch One-by-One Guided Builder */}
+              {!isMarkerOnly && isBlankCanvas && (
+                <div className="flex flex-col items-center justify-center gap-5 rounded-[16px] border border-dashed border-[var(--gh-border)] px-6 py-10 text-center">
+                  <div className="flex flex-col gap-1.5">
+                    <div className="text-[17px] font-semibold text-[var(--gh-text)]">
+                      Build your README one section at a time
+                    </div>
+                    <p className="mx-auto max-w-md text-[13px] text-[var(--gh-muted)]">
+                      Pick the first block to add to your blank canvas, or load a template to customize right away.
+                    </p>
+                  </div>
+
+                  <div className="grid w-full max-w-xl grid-cols-1 gap-2 sm:grid-cols-2">
+                    {(
+                      [
+                        {
+                          id: "intro" as const,
+                          title: "1. Header & About",
+                          desc: "Name, role, bio, and custom markdown",
+                          icon: FileText,
+                        },
+                        {
+                          id: "stack" as const,
+                          title: "2. Tech Stack",
+                          desc: "202+ draggable skill badges",
+                          icon: Layers,
+                        },
+                        {
+                          id: "links" as const,
+                          title: "3. Social Links",
+                          desc: "GitHub, portfolio, X, email buttons",
+                          icon: Link2,
+                        },
+                        {
+                          id: "creature" as const,
+                          title: "4. Creature or Banner",
+                          desc: "Evolving pixel creature or custom WebP",
+                          icon: Sparkles,
+                        },
+                        {
+                          id: "stats" as const,
+                          title: "5. Activity Stats",
+                          desc: "Live commit & language summary table",
+                          icon: BarChart3,
+                        },
+                      ] as const
+                    ).map((step) => {
+                      const StepIcon = step.icon;
+                      return (
                         <button
-                          key={lvl}
+                          key={step.id}
                           type="button"
-                          onClick={() =>
-                            editor
-                              .chain()
-                              .focus()
-                              .toggleHeading({ level: lvl })
-                              .run()
-                          }
-                          className={cn(
-                            "h-7 cursor-pointer rounded-[6px] px-2 text-[12px] font-medium transition-colors duration-150",
-                            editor.isActive("heading", { level: lvl })
-                              ? "bg-[var(--surface-3)] text-[var(--text)]"
-                              : "text-[var(--text-2)] hover:text-[var(--text)]"
-                          )}
+                          onClick={() => {
+                            onAddSection(step.id);
+                            onSelectPart(
+                              step.id === "intro"
+                                ? "header"
+                                : step.id === "stats"
+                                  ? "creature"
+                                  : step.id
+                            );
+                          }}
+                          className="flex cursor-pointer items-center gap-3 rounded-[12px] border border-[var(--gh-border)] bg-[var(--gh-surface)] p-3 text-left transition-transform duration-150 hover:-translate-y-0.5"
                         >
-                          H{lvl}
+                          <span className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-[var(--gh-bg)] text-[var(--gh-link)]">
+                            <StepIcon className="size-4" />
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <div className="text-[13px] font-semibold text-[var(--gh-text)]">
+                              {step.title}
+                            </div>
+                            <div className="truncate text-[11px] text-[var(--gh-muted)]">
+                              {step.desc}
+                            </div>
+                          </div>
+                          <Plus className="size-4 shrink-0 text-[var(--gh-muted)]" />
                         </button>
-                      ))}
-                      <button
-                        type="button"
-                        aria-label="Bubble bold"
-                        onClick={() => editor.chain().focus().toggleBold().run()}
-                        className={cn(
-                          "flex size-7 cursor-pointer items-center justify-center rounded-[6px] transition-colors duration-150",
-                          editor.isActive("bold")
-                            ? "bg-[var(--surface-3)] text-[var(--text)]"
-                            : "text-[var(--text-2)] hover:text-[var(--text)]"
+                      );
+                    })}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                    <StudioButton
+                      variant="primary"
+                      size="sm"
+                      pill
+                      onClick={() => setTemplatesOpen(true)}
+                    >
+                      <LayoutTemplate />
+                      <span>Browse templates</span>
+                    </StudioButton>
+                    <StudioButton
+                      variant="secondary"
+                      size="sm"
+                      pill
+                      onClick={onRestoreStarter}
+                    >
+                      <Sparkles />
+                      <span>Load starter README</span>
+                    </StudioButton>
+                    <StudioButton
+                      variant="ghost"
+                      size="sm"
+                      pill
+                      onClick={() => onFocusAddToReadme?.()}
+                    >
+                      <Plus />
+                      <span>Open blocks palette</span>
+                    </StudioButton>
+                  </div>
+                </div>
+              )}
+
+              {/* Ordered Sections */}
+              {visibleSectionIds.map((secId, visIdx) => {
+                const orderIdx = sectionOrder.indexOf(secId);
+                const isDraggingThis = sectionDrag?.sectionId === secId;
+                const isDropTarget =
+                  sectionDrag &&
+                  sectionDrag.sectionId !== secId &&
+                  sectionDrag.targetIndex === orderIdx;
+
+                if (secId === "intro" && !isMarkerOnly) {
+                  return (
+                    <div
+                      key="intro"
+                      data-readme-section-wrapper="intro"
+                      data-section-order-index={orderIdx}
+                      className={cn(
+                        "group/sec relative rounded-[12px] transition-all duration-150",
+                        isDraggingThis && "opacity-45",
+                        isDropTarget && "ring-2 ring-[var(--ember)]"
+                      )}
+                    >
+                      {!isModalFullscreen &&
+                        renderSectionToolbar(
+                          "intro",
+                          orderIdx,
+                          visIdx,
+                          visibleSectionIds.length,
+                          () => onSelectPart("header")
                         )}
-                      >
-                        <Bold className="size-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label="Bubble italic"
-                        onClick={() =>
-                          editor.chain().focus().toggleItalic().run()
-                        }
-                        className={cn(
-                          "flex size-7 cursor-pointer items-center justify-center rounded-[6px] transition-colors duration-150",
-                          editor.isActive("italic")
-                            ? "bg-[var(--surface-3)] text-[var(--text)]"
-                            : "text-[var(--text-2)] hover:text-[var(--text)]"
-                        )}
-                      >
-                        <Italic className="size-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label="Bubble underline"
-                        onClick={() =>
-                          editor.chain().focus().toggleUnderline().run()
-                        }
-                        className={cn(
-                          "flex size-7 cursor-pointer items-center justify-center rounded-[6px] transition-colors duration-150",
-                          editor.isActive("underline")
-                            ? "bg-[var(--surface-3)] text-[var(--text)]"
-                            : "text-[var(--text-2)] hover:text-[var(--text)]"
-                        )}
-                      >
-                        <UnderlineIcon className="size-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label="Bubble strikethrough"
-                        onClick={() =>
-                          editor.chain().focus().toggleStrike().run()
-                        }
-                        className={cn(
-                          "flex size-7 cursor-pointer items-center justify-center rounded-[6px] transition-colors duration-150",
-                          editor.isActive("strike")
-                            ? "bg-[var(--surface-3)] text-[var(--text)]"
-                            : "text-[var(--text-2)] hover:text-[var(--text)]"
-                        )}
-                      >
-                        <Strikethrough className="size-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label="Bubble inline code"
-                        onClick={() => editor.chain().focus().toggleCode().run()}
-                        className={cn(
-                          "flex size-7 cursor-pointer items-center justify-center rounded-[6px] transition-colors duration-150",
-                          editor.isActive("code")
-                            ? "bg-[var(--surface-3)] text-[var(--text)]"
-                            : "text-[var(--text-2)] hover:text-[var(--text)]"
-                        )}
-                      >
-                        <Code className="size-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label="Bubble link"
+
+                      <div
+                        data-canvas-section="intro"
                         onClick={() => {
-                          const existing = String(
-                            editor.getAttributes("link").href ?? ""
-                          );
-                          setBubbleLinkInput(existing || "https://");
-                          setBubbleLinkMode((prev) => !prev);
+                          if (activePart !== "header" && activePart !== "about") {
+                            onSelectPart("about");
+                          }
                         }}
                         className={cn(
-                          "flex size-7 cursor-pointer items-center justify-center rounded-[6px] transition-colors duration-150",
-                          editor.isActive("link") || bubbleLinkMode
-                            ? "bg-[var(--surface-3)] text-[var(--text)]"
-                            : "text-[var(--text-2)] hover:text-[var(--text)]"
+                          "gh-markdown-body rounded-[10px] px-2 py-1 transition-colors duration-150",
+                          (activePart === "header" || activePart === "about") &&
+                            "bg-[var(--gh-surface)]/45"
                         )}
                       >
-                        <Link2 className="size-3.5" />
-                      </button>
+                        {editor && (
+                          <BubbleMenu
+                            editor={editor}
+                            options={BUBBLE_MENU_OPTIONS}
+                            appendTo={getBubbleMenuContainer}
+                            updateDelay={100}
+                            shouldShow={shouldShowBubbleMenu}
+                            className="z-50 flex flex-wrap items-center gap-0.5 rounded-[12px] border border-[var(--line)] bg-[var(--surface)] p-1 text-[var(--text)] shadow-[var(--shadow-float)]"
+                          >
+                            {editor.isActive("image") &&
+                            String(
+                              editor.getAttributes("image").src ?? ""
+                            ).includes("komarev.com/ghpvc") ? (
+                              <div className="flex items-center gap-1.5 px-1.5 py-0.5">
+                                <span className="text-[11px] font-medium text-[var(--text-2)]">
+                                  Color
+                                </span>
+                                {[
+                                  "58D6B0",
+                                  "3B82F6",
+                                  "F28C4B",
+                                  "A78BFA",
+                                  "EF4444",
+                                  "18181B",
+                                ].map((hex) => {
+                                  const currentSrc = String(
+                                    editor.getAttributes("image").src ?? ""
+                                  );
+                                  const active = currentSrc
+                                    .toUpperCase()
+                                    .includes(`color=${hex}`);
+                                  return (
+                                    <button
+                                      key={hex}
+                                      type="button"
+                                      aria-label={`Set visitor counter color #${hex}`}
+                                      onClick={() => {
+                                        const nextSrc = currentSrc.includes(
+                                          "color="
+                                        )
+                                          ? currentSrc.replace(
+                                              /color=[0-9a-fA-F]+/i,
+                                              `color=${hex}`
+                                            )
+                                          : `${currentSrc}&color=${hex}`;
+                                        editor
+                                          .chain()
+                                          .focus()
+                                          .updateAttributes("image", {
+                                            src: nextSrc,
+                                          })
+                                          .run();
+                                      }}
+                                      style={{ backgroundColor: `#${hex}` }}
+                                      className={cn(
+                                        "size-5 cursor-pointer rounded-full transition-transform hover:scale-110",
+                                        active &&
+                                          "ring-2 ring-[var(--text)] ring-offset-1 ring-offset-[var(--surface)]"
+                                      )}
+                                    />
+                                  );
+                                })}
+                                <label className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-[6px] bg-[var(--surface-2)] px-1.5 text-[11px] text-[var(--text)]">
+                                  <input
+                                    type="color"
+                                    aria-label="Custom visitor counter color"
+                                    defaultValue="#58D6B0"
+                                    onChange={(e) => {
+                                      const hex = e.target.value
+                                        .replace("#", "")
+                                        .toUpperCase();
+                                      const currentSrc = String(
+                                        editor.getAttributes("image").src ?? ""
+                                      );
+                                      const nextSrc = currentSrc.includes(
+                                        "color="
+                                      )
+                                        ? currentSrc.replace(
+                                            /color=[0-9a-fA-F]+/i,
+                                            `color=${hex}`
+                                          )
+                                        : `${currentSrc}&color=${hex}`;
+                                      editor
+                                        .chain()
+                                        .focus()
+                                        .updateAttributes("image", {
+                                          src: nextSrc,
+                                        })
+                                        .run();
+                                    }}
+                                    className="size-4 cursor-pointer border-0 bg-transparent p-0"
+                                  />
+                                </label>
+                              </div>
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    editor.chain().focus().setParagraph().run()
+                                  }
+                                  className={cn(
+                                    "h-7 cursor-pointer rounded-[6px] px-2 text-[12px] font-medium transition-colors duration-150",
+                                    editor.isActive("paragraph")
+                                      ? "bg-[var(--surface-3)] text-[var(--text)]"
+                                      : "text-[var(--text-2)] hover:text-[var(--text)]"
+                                  )}
+                                >
+                                  Text
+                                </button>
+                                {([1, 2, 3] as const).map((lvl) => (
+                                  <button
+                                    key={lvl}
+                                    type="button"
+                                    onClick={() =>
+                                      editor
+                                        .chain()
+                                        .focus()
+                                        .toggleHeading({ level: lvl })
+                                        .run()
+                                    }
+                                    className={cn(
+                                      "h-7 cursor-pointer rounded-[6px] px-2 text-[12px] font-medium transition-colors duration-150",
+                                      editor.isActive("heading", { level: lvl })
+                                        ? "bg-[var(--surface-3)] text-[var(--text)]"
+                                        : "text-[var(--text-2)] hover:text-[var(--text)]"
+                                    )}
+                                  >
+                                    H{lvl}
+                                  </button>
+                                ))}
+                                <button
+                                  type="button"
+                                  aria-label="Bubble bold"
+                                  onClick={() =>
+                                    editor.chain().focus().toggleBold().run()
+                                  }
+                                  className={cn(
+                                    "flex size-7 cursor-pointer items-center justify-center rounded-[6px] transition-colors duration-150",
+                                    editor.isActive("bold")
+                                      ? "bg-[var(--surface-3)] text-[var(--text)]"
+                                      : "text-[var(--text-2)] hover:text-[var(--text)]"
+                                  )}
+                                >
+                                  <Bold className="size-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-label="Bubble italic"
+                                  onClick={() =>
+                                    editor.chain().focus().toggleItalic().run()
+                                  }
+                                  className={cn(
+                                    "flex size-7 cursor-pointer items-center justify-center rounded-[6px] transition-colors duration-150",
+                                    editor.isActive("italic")
+                                      ? "bg-[var(--surface-3)] text-[var(--text)]"
+                                      : "text-[var(--text-2)] hover:text-[var(--text)]"
+                                  )}
+                                >
+                                  <Italic className="size-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-label="Bubble underline"
+                                  onClick={() =>
+                                    editor
+                                      .chain()
+                                      .focus()
+                                      .toggleUnderline()
+                                      .run()
+                                  }
+                                  className={cn(
+                                    "flex size-7 cursor-pointer items-center justify-center rounded-[6px] transition-colors duration-150",
+                                    editor.isActive("underline")
+                                      ? "bg-[var(--surface-3)] text-[var(--text)]"
+                                      : "text-[var(--text-2)] hover:text-[var(--text)]"
+                                  )}
+                                >
+                                  <UnderlineIcon className="size-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-label="Bubble strikethrough"
+                                  onClick={() =>
+                                    editor.chain().focus().toggleStrike().run()
+                                  }
+                                  className={cn(
+                                    "flex size-7 cursor-pointer items-center justify-center rounded-[6px] transition-colors duration-150",
+                                    editor.isActive("strike")
+                                      ? "bg-[var(--surface-3)] text-[var(--text)]"
+                                      : "text-[var(--text-2)] hover:text-[var(--text)]"
+                                  )}
+                                >
+                                  <Strikethrough className="size-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-label="Bubble inline code"
+                                  onClick={() =>
+                                    editor.chain().focus().toggleCode().run()
+                                  }
+                                  className={cn(
+                                    "flex size-7 cursor-pointer items-center justify-center rounded-[6px] transition-colors duration-150",
+                                    editor.isActive("code")
+                                      ? "bg-[var(--surface-3)] text-[var(--text)]"
+                                      : "text-[var(--text-2)] hover:text-[var(--text)]"
+                                  )}
+                                >
+                                  <Code className="size-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-label="Bubble link"
+                                  onClick={() => {
+                                    const existing = String(
+                                      editor.getAttributes("link").href ?? ""
+                                    );
+                                    setBubbleLinkInput(existing || "https://");
+                                    setBubbleLinkMode((prev) => !prev);
+                                  }}
+                                  className={cn(
+                                    "flex size-7 cursor-pointer items-center justify-center rounded-[6px] transition-colors duration-150",
+                                    editor.isActive("link") || bubbleLinkMode
+                                      ? "bg-[var(--surface-3)] text-[var(--text)]"
+                                      : "text-[var(--text-2)] hover:text-[var(--text)]"
+                                  )}
+                                >
+                                  <Link2 className="size-3.5" />
+                                </button>
 
-                      {bubbleLinkMode && (
-                        <form
-                          onSubmit={(e) => {
-                            e.preventDefault();
-                            if (!bubbleLinkInput.trim()) {
-                              editor.chain().focus().unsetLink().run();
-                            } else if (isValidUrlInput(bubbleLinkInput)) {
-                              editor
-                                .chain()
-                                .focus()
-                                .extendMarkRange("link")
-                                .setLink({
-                                  href: normalizeInputUrl(bubbleLinkInput),
-                                })
-                                .run();
-                            }
-                            setBubbleLinkMode(false);
-                          }}
-                          className="ml-1 flex items-center gap-1"
-                        >
-                          <input
-                            value={bubbleLinkInput}
-                            onChange={(e) => setBubbleLinkInput(e.target.value)}
-                            placeholder="https://..."
-                            className="h-7 w-40 rounded-[6px] bg-[var(--surface-2)] px-2 text-[12px] text-[var(--text)] focus:outline-none"
-                          />
-                          <StudioButton type="submit" variant="primary" size="sm" className="h-7 px-2 text-[12px]">
-                            Set
-                          </StudioButton>
-                        </form>
-                      )}
-                        </>
-                      )}
-                    </BubbleMenu>
-                  )}
+                                {bubbleLinkMode && (
+                                  <form
+                                    onSubmit={(e) => {
+                                      e.preventDefault();
+                                      if (!bubbleLinkInput.trim()) {
+                                        editor
+                                          .chain()
+                                          .focus()
+                                          .unsetLink()
+                                          .run();
+                                      } else if (
+                                        isValidUrlInput(bubbleLinkInput)
+                                      ) {
+                                        editor
+                                          .chain()
+                                          .focus()
+                                          .extendMarkRange("link")
+                                          .setLink({
+                                            href: normalizeInputUrl(
+                                              bubbleLinkInput
+                                            ),
+                                          })
+                                          .run();
+                                      }
+                                      setBubbleLinkMode(false);
+                                    }}
+                                    className="ml-1 flex items-center gap-1"
+                                  >
+                                    <input
+                                      value={bubbleLinkInput}
+                                      onChange={(e) =>
+                                        setBubbleLinkInput(e.target.value)
+                                      }
+                                      placeholder="https://..."
+                                      className="h-7 w-40 rounded-[6px] bg-[var(--surface-2)] px-2 text-[12px] text-[var(--text)] focus:outline-none"
+                                    />
+                                    <StudioButton
+                                      type="submit"
+                                      variant="primary"
+                                      size="sm"
+                                      className="h-7 px-2 text-[12px]"
+                                    >
+                                      Set
+                                    </StudioButton>
+                                  </form>
+                                )}
+                              </>
+                            )}
+                          </BubbleMenu>
+                        )}
 
-                  <EditorContent editor={editor} />
-                </div>
-              )}
-
-
-              {/* Empty State when Clear all has emptied the README */}
-              {!isMarkerOnly &&
-                readmeConfig.advancedProfileMarkdown.trim() === "" &&
-                readmeConfig.stackCards.filter((c) => c.visible !== false).length === 0 &&
-                enabledLinks.length === 0 &&
-                readmeConfig.showCreatureBanner === false && (
-                  <div className="flex flex-col items-center justify-center gap-3 rounded-[10px] border border-dashed border-[var(--gh-border)] px-6 py-12 text-center">
-                    <div className="text-[15px] font-semibold text-[var(--gh-text)]">
-                      Your README is empty
+                        <EditorContent editor={editor} />
+                      </div>
                     </div>
-                    <p className="max-w-sm text-[13px] text-[var(--gh-muted)]">
-                      Start from a template or add a block from the left sidebar.
-                    </p>
-                    <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
-                      <StudioButton
-                        variant="primary"
-                        size="sm"
-                        onClick={() => setTemplatesOpen(true)}
-                      >
-                        <LayoutTemplate />
-                        <span>Start from a template</span>
-                      </StudioButton>
-                      <StudioButton
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => onFocusAddToReadme?.()}
-                      >
-                        <Sparkles />
-                        <span>Add a block</span>
-                      </StudioButton>
-                    </div>
-                  </div>
-                )}
+                  );
+                }
 
-              {/* 2. Interactive Tech Stack Cards */}
-              {!isMarkerOnly && !isMinimal && (
-                <CanvasStackSection
-                  readmeConfig={readmeConfig}
-                  activePart={activePart}
-                  selectedStackCardId={selectedStackCardId}
-                  isAlignedLeft={isAlignedLeft}
-                  onSelectGroup={(cardId) => onSelectPart("stack", cardId)}
-                  onAddBadgeToCard={onAddBadgeToCard}
-                  onRemoveBadgeFromCard={onRemoveBadgeFromCard}
-                  onMoveBadgeAcrossCards={onMoveBadgeAcrossCards}
-                  onAddStackCard={onAddStackCard}
-                  onToggleStackCardVisibility={onToggleStackCardVisibility}
-                  onDeleteStackCard={onDeleteStackCard}
-                  onReorderStackCards={onReorderStackCards}
-                  onAddCustomBadgeToCard={onAddCustomBadgeToCard}
-                />
-              )}
-
-              {/* 3. Interactive Links Row */}
-              {!isMarkerOnly &&
-                !isMinimal &&
-                readmeConfig.showLinksRow !== false && (
-                  <CanvasLinksSection
-                    creatureConfig={creatureConfig}
-                    readmeConfig={readmeConfig}
-                    activePart={activePart}
-                    isAlignedLeft={isAlignedLeft}
-                    onSelectLinks={() => onSelectPart("links")}
-                    onUpdateLinks={(nextLinks) =>
-                      onUpdateReadmeField("actionLinks", nextLinks)
-                    }
-                    onHideLinks={() =>
-                      onUpdateReadmeField("showLinksRow", false)
-                    }
-                    onShowUndoToast={onShowUndoToast}
-                  />
-                )}
-
-              {/* 4. Interactive Creature or Custom Image Banner */}
-              {readmeConfig.showCreatureBanner !== false && (
-                <div
-                  data-canvas-section="creature"
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => onSelectPart("creature")}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      onSelectPart("creature");
-                    }
-                  }}
-                  className={cn(
-                    "group relative flex cursor-pointer rounded-[8px] px-2 py-2.5 transition-colors duration-150",
-                    readmeConfig.bannerSource === "custom-image" &&
-                      customBannerAlign === "left"
-                      ? "justify-start"
-                      : readmeConfig.bannerSource === "custom-image" &&
-                          customBannerAlign === "right"
-                        ? "justify-end"
-                        : "justify-center",
-                    activePart === "creature"
-                      ? "bg-[var(--surface-3)]/35"
-                      : "hover:bg-[var(--surface-2)]/30"
-                  )}
-                >
-                  <div
-                    onClick={(e) => e.stopPropagation()}
-                    className="pointer-events-none absolute -top-3 right-2 z-10 flex items-center gap-0.5 rounded-[8px] bg-[var(--surface)] p-1 text-[var(--text)] opacity-0 shadow-[var(--shadow-float)] transition-opacity duration-150 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => onSelectPart("creature")}
-                      className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-[6px] px-2 text-[12px] font-medium text-[var(--text)] hover:bg-[var(--surface-2)]"
-                    >
-                      <Edit3 className="size-3" />
-                      <span>Replace</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled
-                      title="Banner stays at the bottom of the README"
-                      aria-label="Move banner up"
-                      className="flex size-7 items-center justify-center rounded-[6px] text-[var(--text-3)] opacity-40"
-                    >
-                      <ArrowUp className="size-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      disabled
-                      title="Banner stays at the bottom of the README"
-                      aria-label="Move banner down"
-                      className="flex size-7 items-center justify-center rounded-[6px] text-[var(--text-3)] opacity-40"
-                    >
-                      <ArrowDown className="size-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onUpdateReadmeField("showCreatureBanner", false)
-                      }
-                      aria-label="Hide banner"
-                      className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-[6px] px-2 text-[12px] text-[var(--text-2)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
-                    >
-                      <EyeOff className="size-3" />
-                      <span>Hide</span>
-                    </button>
-                  </div>
-
-                  {readmeConfig.bannerSource === "custom-image" &&
-                  activeCustomBannerAsset ? (
+                if (secId === "stack") {
+                  return (
                     <div
-                      style={{
-                        width: `${customBannerWidthPx}px`,
-                        maxWidth: "100%",
-                      }}
+                      key="stack"
+                      data-readme-section-wrapper="stack"
+                      data-section-order-index={orderIdx}
+                      className={cn(
+                        "group/sec relative rounded-[12px] transition-all duration-150",
+                        isDraggingThis && "opacity-45",
+                        isDropTarget && "ring-2 ring-[var(--ember)]"
+                      )}
                     >
-                      <img
-                        src={activeCustomBannerAsset.previewUrl}
-                        alt={
-                          readmeConfig.customBannerAlt ||
-                          activeCustomBannerAsset.alt
+                      {!isModalFullscreen &&
+                        renderSectionToolbar(
+                          "stack",
+                          orderIdx,
+                          visIdx,
+                          visibleSectionIds.length,
+                          () => onSelectPart("stack")
+                        )}
+
+                      <CanvasStackSection
+                        readmeConfig={readmeConfig}
+                        activePart={activePart}
+                        selectedStackCardId={selectedStackCardId}
+                        isAlignedLeft={isAlignedLeft}
+                        onSelectGroup={(cardId) =>
+                          onSelectPart("stack", cardId)
                         }
-                        className="block h-auto w-full rounded-[6px]"
+                        onAddBadgeToCard={onAddBadgeToCard}
+                        onRemoveBadgeFromCard={onRemoveBadgeFromCard}
+                        onMoveBadgeAcrossCards={onMoveBadgeAcrossCards}
+                        onAddStackCard={onAddStackCard}
+                        onToggleStackCardVisibility={
+                          onToggleStackCardVisibility
+                        }
+                        onDeleteStackCard={onDeleteStackCard}
+                        onReorderStackCards={onReorderStackCards}
+                        onAddCustomBadgeToCard={onAddCustomBadgeToCard}
                       />
                     </div>
-                  ) : readmeConfig.bannerSource === "custom-image" ? (
-                    <div className="flex h-36 w-full items-center justify-center rounded-[8px] bg-[var(--gh-surface)] text-[13px] text-[var(--gh-muted)]">
-                      Select an image in the Creature inspector to place your WebP banner here.
-                    </div>
-                  ) : (
+                  );
+                }
+
+                if (secId === "links") {
+                  return (
                     <div
-                      style={{
-                        width: `${bannerWidthPx}px`,
-                        maxWidth: "100%",
-                        ...(creatureConfig.backgroundMode === "custom"
-                          ? { backgroundColor: derived.background }
-                          : {}),
-                      }}
-                      className="overflow-hidden rounded-[6px]"
+                      key="links"
+                      data-readme-section-wrapper="links"
+                      data-section-order-index={orderIdx}
+                      className={cn(
+                        "group/sec relative rounded-[12px] transition-all duration-150",
+                        isDraggingThis && "opacity-45",
+                        isDropTarget && "ring-2 ring-[var(--ember)]"
+                      )}
                     >
-                      <CreatureAnimatedView
-                        config={creatureConfig}
-                        className="w-full"
+                      {!isModalFullscreen &&
+                        renderSectionToolbar(
+                          "links",
+                          orderIdx,
+                          visIdx,
+                          visibleSectionIds.length,
+                          () => onSelectPart("links")
+                        )}
+
+                      <CanvasLinksSection
+                        creatureConfig={creatureConfig}
+                        readmeConfig={readmeConfig}
+                        activePart={activePart}
+                        isAlignedLeft={isAlignedLeft}
+                        onSelectLinks={() => onSelectPart("links")}
+                        onUpdateLinks={(nextLinks) =>
+                          onUpdateReadmeField("actionLinks", nextLinks)
+                        }
+                        onHideLinks={() =>
+                          onUpdateReadmeField("showLinksRow", false)
+                        }
+                        onShowUndoToast={onShowUndoToast}
                       />
                     </div>
-                  )}
-                </div>
-              )}
+                  );
+                }
 
-              {readmeConfig.showCreatureBanner === false &&
-                (readmeConfig.advancedProfileMarkdown.trim() !== "" ||
-                  readmeConfig.stackCards.length > 0 ||
-                  enabledLinks.length > 0) && (
-                  <div className="flex justify-center">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onUpdateReadmeField("showCreatureBanner", true)
-                      }
-                      className="cursor-pointer rounded-[8px] bg-[var(--gh-surface)] px-3 py-1.5 text-[12px] font-medium text-[var(--gh-muted)] transition-colors hover:text-[var(--gh-text)]"
-                    >
-                      Show creature
-                    </button>
-                  </div>
-                )}
-
-              {/* 5. Optional Telemetry Table */}
-              {!isMarkerOnly &&
-                !isMinimal &&
-                readmeConfig.includeStatsTable && (
-                  <div
-                    onClick={() => onSelectPart("creature")}
-                    className="gh-markdown-body cursor-pointer rounded-[8px] px-2 py-1"
-                  >
-                    <h3>
-                      {resolveDynamicTokens(
-                        readmeConfig.statsTableTitle ||
-                          "Profile activity summary",
-                        creatureConfig
+                if (secId === "creature") {
+                  return (
+                    <div
+                      key="creature"
+                      data-readme-section-wrapper="creature"
+                      data-section-order-index={orderIdx}
+                      className={cn(
+                        "group/sec relative rounded-[12px] transition-all duration-150",
+                        isDraggingThis && "opacity-45",
+                        isDropTarget && "ring-2 ring-[var(--ember)]"
                       )}
-                    </h3>
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>Metric</th>
-                          <th>Value</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        <tr>
-                          <td>Creature</td>
-                          <td>
-                            {meta.name} ({viewLabel})
-                          </td>
-                        </tr>
-                        <tr>
-                          <td>Evolution stage</td>
-                          <td>
-                            Stage {stage.stage} of 5 ({stage.rank})
-                          </td>
-                        </tr>
-                        <tr>
-                          <td>Commits</td>
-                          <td>
-                            <code>
-                              {creatureConfig.commits.toLocaleString("en-US")}
-                            </code>{" "}
-                            commits
-                          </td>
-                        </tr>
-                        <tr>
-                          <td>Top languages ({visibleLanguages.length})</td>
-                          <td>
-                            {visibleLanguages.map((l) => l.name).join(", ")}
-                          </td>
-                        </tr>
-                      </tbody>
-                    </table>
+                    >
+                      {!isModalFullscreen &&
+                        renderSectionToolbar(
+                          "creature",
+                          orderIdx,
+                          visIdx,
+                          visibleSectionIds.length,
+                          () => onSelectPart("creature")
+                        )}
+
+                      <div
+                        data-canvas-section="creature"
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => onSelectPart("creature")}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            onSelectPart("creature");
+                          }
+                        }}
+                        className={cn(
+                          "relative flex cursor-pointer rounded-[12px] px-2 py-2.5 transition-colors duration-150",
+                          readmeConfig.bannerSource === "custom-image" &&
+                            customBannerAlign === "left"
+                            ? "justify-start"
+                            : readmeConfig.bannerSource === "custom-image" &&
+                                customBannerAlign === "right"
+                              ? "justify-end"
+                              : "justify-center",
+                          activePart === "creature"
+                            ? "bg-[var(--gh-surface)]/55"
+                            : "hover:bg-[var(--gh-surface)]/30"
+                        )}
+                      >
+                        {readmeConfig.bannerSource === "custom-image" &&
+                        activeCustomBannerAsset ? (
+                          <div
+                            style={{
+                              width: `${customBannerWidthPx}px`,
+                              maxWidth: "100%",
+                            }}
+                          >
+                            <img
+                              src={activeCustomBannerAsset.previewUrl}
+                              alt={
+                                readmeConfig.customBannerAlt ||
+                                activeCustomBannerAsset.alt
+                              }
+                              className="block h-auto w-full rounded-[6px]"
+                            />
+                          </div>
+                        ) : readmeConfig.bannerSource === "custom-image" ? (
+                          <div className="flex h-36 w-full items-center justify-center rounded-[8px] bg-[var(--gh-surface)] text-[13px] text-[var(--gh-muted)]">
+                            Select an image in the Banner inspector to place your WebP banner here.
+                          </div>
+                        ) : (
+                          <div
+                            style={{
+                              width: `${bannerWidthPx}px`,
+                              maxWidth: "100%",
+                              ...(creatureConfig.backgroundMode === "custom"
+                                ? { backgroundColor: derived.background }
+                                : {}),
+                            }}
+                            className="overflow-hidden rounded-[6px]"
+                          >
+                            <CreatureAnimatedView
+                              config={creatureConfig}
+                              className="w-full"
+                            />
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                }
+
+                if (secId === "stats") {
+                  return (
+                    <div
+                      key="stats"
+                      data-readme-section-wrapper="stats"
+                      data-section-order-index={orderIdx}
+                      className={cn(
+                        "group/sec relative rounded-[12px] transition-all duration-150",
+                        isDraggingThis && "opacity-45",
+                        isDropTarget && "ring-2 ring-[var(--ember)]"
+                      )}
+                    >
+                      {!isModalFullscreen &&
+                        renderSectionToolbar(
+                          "stats",
+                          orderIdx,
+                          visIdx,
+                          visibleSectionIds.length,
+                          () => onSelectPart("creature")
+                        )}
+
+                      <div
+                        onClick={() => onSelectPart("creature")}
+                        className="gh-markdown-body cursor-pointer rounded-[10px] px-2 py-1"
+                      >
+                        <h3>
+                          {resolveDynamicTokens(
+                            readmeConfig.statsTableTitle ||
+                              "Profile activity summary",
+                            creatureConfig
+                          )}
+                        </h3>
+                        <table>
+                          <thead>
+                            <tr>
+                              <th>Metric</th>
+                              <th>Value</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            <tr>
+                              <td>Creature</td>
+                              <td>
+                                {meta.name} ({viewLabel})
+                              </td>
+                            </tr>
+                            <tr>
+                              <td>Evolution stage</td>
+                              <td>
+                                Stage {stage.stage} of 5 ({stage.rank})
+                              </td>
+                            </tr>
+                            <tr>
+                              <td>Commits</td>
+                              <td>
+                                <code>
+                                  {creatureConfig.commits.toLocaleString(
+                                    "en-US"
+                                  )}
+                                </code>{" "}
+                                commits
+                              </td>
+                            </tr>
+                            <tr>
+                              <td>Top languages ({visibleLanguages.length})</td>
+                              <td>
+                                {visibleLanguages.map((l) => l.name).join(", ")}
+                              </td>
+                            </tr>
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  );
+                }
+
+                return null;
+              })}
+
+              {/* Quiet inline "+ Add section" bar when canvas has content */}
+              {!isMarkerOnly &&
+                !isBlankCanvas &&
+                !isModalFullscreen &&
+                hiddenSectionIds.length > 0 && (
+                  <div className="flex justify-center pt-1">
+                    <Popover
+                      open={addSectionOpen}
+                      onOpenChange={setAddSectionOpen}
+                    >
+                      <PopoverTrigger
+                        render={
+                          <button
+                            type="button"
+                            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-dashed border-[var(--gh-border)] bg-[var(--gh-surface)]/70 px-3.5 text-[12px] font-medium text-[var(--gh-muted)] transition-colors hover:border-[var(--gh-link)] hover:text-[var(--gh-text)]"
+                          />
+                        }
+                      >
+                        <Plus className="size-3.5" />
+                        <span>Add section</span>
+                      </PopoverTrigger>
+                      <PopoverContent
+                        data-app="studio"
+                        className="w-60 rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-2 text-[var(--text)] ring-0 shadow-[var(--shadow-float)]"
+                      >
+                        <div className="mb-1 px-2 py-1 text-[11px] font-semibold text-[var(--text-3)] uppercase">
+                          Add to README
+                        </div>
+                        <div className="flex flex-col gap-1">
+                          {hiddenSectionIds.map((secId) => (
+                            <button
+                              key={secId}
+                              type="button"
+                              onClick={() => {
+                                onAddSection(secId);
+                                onSelectPart(
+                                  secId === "intro"
+                                    ? "header"
+                                    : secId === "stats"
+                                      ? "creature"
+                                      : secId
+                                );
+                                setAddSectionOpen(false);
+                              }}
+                              className="flex w-full cursor-pointer items-center justify-between rounded-[10px] px-2.5 py-2 text-left text-[13px] font-medium text-[var(--text)] hover:bg-[var(--surface-2)]"
+                            >
+                              <span>{SECTION_LABELS[secId]}</span>
+                              <Plus className="size-3.5 text-[var(--text-2)]" />
+                            </button>
+                          ))}
+                        </div>
+                      </PopoverContent>
+                    </Popover>
                   </div>
                 )}
-
             </div>
           </div>
         </div>
@@ -1936,42 +2455,37 @@ export const LiveProfileCanvas = forwardRef<
 
   return (
     <TooltipProvider delay={160}>
-      <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-hidden">
-        {/* Slim 44px Single-Row Top Bar */}
-        <div className="overflow-hidden rounded-[12px]">
-          <EditorTopBar
-            canUndo={canUndo}
-            canRedo={canRedo}
-            onUndo={onUndo}
-            onRedo={onRedo}
-            onClearAll={onClearAll}
-            viewMode={viewMode}
-            onViewModeChange={setViewMode}
-            githubTheme={githubTheme}
-            onGithubThemeChange={onGithubThemeChange}
-            zoomMode={zoomMode}
-            onZoomModeChange={setZoomMode}
-            zoomPct={zoomPct}
-            widthMode={widthMode}
-            onWidthModeChange={setWidthMode}
-            showSidebar={showSidebar}
-            onShowSidebarChange={setShowSidebar}
-            copied={copiedId === "top-md"}
-            onCopyMarkdown={() => void handleCopy("top-md", readmeMarkdown)}
-            fullscreen={fullscreen}
-            onToggleFullscreen={() => setFullscreen((prev) => !prev)}
-          />
-        </div>
-
-        {/* Main Canvas Viewport (scrolls inside its own column) */}
+      <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[24px] border border-[var(--line)] bg-[var(--surface)] shadow-[var(--shadow-card)]">
+        {/* Scrollable Canvas Viewport — ZERO editor toolbar on top! */}
         <div
           ref={canvasScrollRef}
-          className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto rounded-[12px] bg-[var(--surface)] px-1 py-1.5"
+          onDragOver={(e) => {
+            if (e.dataTransfer.types.includes(DIRTYREADME_BLOCK_MIME)) {
+              e.preventDefault();
+              if (!paletteDragOver) setPaletteDragOver(true);
+            }
+          }}
+          onDragLeave={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+              setPaletteDragOver(false);
+            }
+          }}
+          onDrop={handlePaletteDrop}
+          className={cn(
+            "relative flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3 transition-colors duration-150 sm:p-5",
+            paletteDragOver && "bg-[var(--ember-soft)]/35"
+          )}
         >
+          {paletteDragOver && (
+            <div className="pointer-events-none sticky top-2 z-30 mx-auto rounded-full border border-[var(--ember)] bg-[var(--surface)] px-4 py-1.5 text-[12px] font-semibold text-[var(--ember)] shadow-[var(--shadow-float)]">
+              Drop anywhere on canvas to insert block
+            </div>
+          )}
+
           {viewMode === "visual" && !fullscreen && (
             <>
               {readmeConfig.rawOverride !== null ? (
-                <div className="flex flex-col gap-3 rounded-[8px] bg-[var(--surface-2)] p-4">
+                <div className="flex flex-col gap-3 rounded-[16px] border border-[var(--line)] bg-[var(--surface-2)] p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-[13px] font-medium text-[var(--warning)]">
                       Raw markdown override is active. Changing any visual control returns to generated mode.
@@ -1985,7 +2499,7 @@ export const LiveProfileCanvas = forwardRef<
                       <span>Return to visual canvas</span>
                     </StudioButton>
                   </div>
-                  <pre className="studio-mono max-h-[520px] overflow-auto rounded-[8px] bg-[var(--surface)] p-4 text-[13px] leading-relaxed text-[var(--text)]">
+                  <pre className="studio-mono max-h-[540px] overflow-auto rounded-[12px] bg-[var(--surface)] p-4 text-[13px] leading-relaxed text-[var(--text)]">
                     {resolveDynamicTokens(
                       readmeConfig.rawOverride,
                       creatureConfig
@@ -1996,23 +2510,24 @@ export const LiveProfileCanvas = forwardRef<
                 readmeBoxContent(false)
               )}
 
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-[8px] bg-[var(--surface-2)] px-3.5 py-2 text-[12px] text-[var(--text-2)]">
+              {/* Quiet unobtrusive status footer at bottom of canvas scroll */}
+              <div className="mx-auto mt-1 flex w-full max-w-[880px] flex-wrap items-center justify-between gap-2 rounded-[14px] bg-[var(--surface-2)]/70 px-4 py-2 text-[11px] text-[var(--text-2)]">
                 <div className="studio-mono flex flex-wrap items-center gap-4 tabular-nums">
                   <span>{words} words</span>
-                  <span>{chars} characters</span>
+                  <span>{chars} chars</span>
                   <span>{linesCount} lines</span>
                 </div>
                 <span className="hidden sm:inline">
-                  Select text for formatting or type a forward slash for blocks.
+                  Type <kbd className="studio-mono rounded bg-[var(--surface)] px-1.5 py-0.5 text-[10px]">/</kbd> for blocks or drag section handles to reorder
                 </span>
               </div>
             </>
           )}
 
           {viewMode === "markdown" && (
-            <div className="flex flex-col gap-3">
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-[8px] bg-[var(--surface-2)] px-3.5 py-2.5">
-                <span className="studio-mono text-[13px] text-[var(--text)]">
+            <div className="mx-auto flex w-full max-w-[880px] flex-col gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-[var(--line)] bg-[var(--surface-2)]/70 px-4 py-2.5">
+                <span className="studio-mono text-[13px] font-medium text-[var(--text)]">
                   {username}/README.md
                 </span>
 
@@ -2085,16 +2600,16 @@ export const LiveProfileCanvas = forwardRef<
                   </div>
                   <textarea
                     aria-label="Full raw README.md source"
-                    rows={18}
+                    rows={20}
                     value={readmeConfig.rawOverride ?? readmeMarkdown}
                     onChange={(e) => onChangeRawMarkdown(e.target.value)}
                     spellCheck={false}
                     wrap={rawWrapLines ? "soft" : "off"}
-                    className="studio-mono w-full rounded-[8px] border-0 bg-[var(--surface-2)] p-4 text-[13px] leading-6 text-[var(--text)] focus:bg-[var(--surface-3)] focus:outline-none"
+                    className="studio-mono w-full rounded-[14px] border border-[var(--line)] bg-[var(--surface-2)] p-4 text-[13px] leading-6 text-[var(--text)] focus:border-[var(--text-3)] focus:bg-[var(--surface)] focus:outline-none"
                   />
                 </div>
               ) : (
-                <pre className="studio-mono max-h-[600px] overflow-auto rounded-[8px] bg-[var(--surface-2)] p-4 text-[13px] leading-relaxed text-[var(--text)]">
+                <pre className="studio-mono max-h-[640px] overflow-auto rounded-[14px] border border-[var(--line)] bg-[var(--surface-2)]/70 p-4 text-[13px] leading-relaxed text-[var(--text)]">
                   {debouncedMarkdown}
                 </pre>
               )}
@@ -2108,9 +2623,9 @@ export const LiveProfileCanvas = forwardRef<
             role="listbox"
             aria-label="Insert block menu"
             style={{ top: slashState.top, left: slashState.left }}
-            className="fixed z-50 w-72 overflow-hidden rounded-[12px] bg-[var(--surface)] p-1.5 shadow-[var(--shadow-float)]"
+            className="fixed z-50 w-72 overflow-hidden rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-1.5 shadow-[var(--shadow-float)]"
           >
-            <div className="px-2 py-1 text-[11px] font-medium text-[var(--text-3)]">
+            <div className="px-2 py-1 text-[11px] font-semibold text-[var(--text-3)] uppercase">
               Insert block
             </div>
             <div className="max-h-64 overflow-y-auto">
@@ -2133,13 +2648,13 @@ export const LiveProfileCanvas = forwardRef<
                       }}
                       onMouseEnter={() => setSlashIndex(idx)}
                       className={cn(
-                        "flex w-full cursor-pointer items-center gap-2.5 rounded-[8px] px-2.5 py-1.5 text-left transition-colors duration-150",
+                        "flex w-full cursor-pointer items-center gap-2.5 rounded-[10px] px-2.5 py-1.5 text-left transition-colors duration-150",
                         active
                           ? "bg-[var(--surface-3)] text-[var(--text)]"
                           : "text-[var(--text-2)] hover:text-[var(--text)]"
                       )}
                     >
-                      <span className="flex size-7 shrink-0 items-center justify-center rounded-[6px] bg-[var(--surface-2)] text-[var(--text)]">
+                      <span className="flex size-7 shrink-0 items-center justify-center rounded-[8px] bg-[var(--surface-2)] text-[var(--text)]">
                         {item.icon}
                       </span>
                       <div className="flex min-w-0 flex-1 flex-col">
@@ -2157,6 +2672,25 @@ export const LiveProfileCanvas = forwardRef<
             </div>
           </div>
         )}
+
+        {/* Portal floating ghost while dragging section */}
+        {sectionDrag &&
+          typeof document !== "undefined" &&
+          createPortal(
+            <div
+              ref={sectionGhostRef}
+              style={{
+                left: 0,
+                top: 0,
+                transform: `translate3d(${sectionDrag.x + 14}px, ${sectionDrag.y + 14}px, 0)`,
+              }}
+              className="pointer-events-none fixed z-[100] flex items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--surface)] px-3.5 py-1.5 text-[12px] font-semibold text-[var(--text)] shadow-[var(--shadow-float)] will-change-transform"
+            >
+              <GripVertical className="size-3.5 text-[var(--ember)]" />
+              <span>{SECTION_LABELS[sectionDrag.sectionId]}</span>
+            </div>,
+            document.body
+          )}
 
         {/* Templates Gallery Modal */}
         <TemplateGalleryDialog
@@ -2177,7 +2711,8 @@ export const LiveProfileCanvas = forwardRef<
           githubTheme={githubTheme}
           onConfirmAsset={(asset) => {
             onRegisterCustomImage(asset);
-            setViewMode("visual");
+            onUpdateReadmeField("showIntroSection", true);
+            onViewModeChange("visual");
             editor
               ?.chain()
               .focus()
@@ -2185,11 +2720,14 @@ export const LiveProfileCanvas = forwardRef<
                 src: asset.previewUrl,
                 alt: asset.alt,
                 repoPath: `./${asset.repoPath}`,
-              } as Parameters<ReturnType<NonNullable<typeof editor>["chain"]>["setImage"]>[0])
+              } as Parameters<
+                ReturnType<NonNullable<typeof editor>["chain"]>["setImage"]
+              >[0])
               .run();
           }}
           onInsertExternalUrl={(url, alt) => {
-            setViewMode("visual");
+            onUpdateReadmeField("showIntroSection", true);
+            onViewModeChange("visual");
             editor?.chain().focus().setImage({ src: url, alt }).run();
           }}
         />
@@ -2197,14 +2735,15 @@ export const LiveProfileCanvas = forwardRef<
         {/* Fullscreen Modal Canvas */}
         <StudioDialog
           open={fullscreen}
-          onOpenChange={setFullscreen}
+          onOpenChange={onFullscreenChange}
           title="Full profile README canvas"
           description="Edit your 848px GitHub profile README with full vertical room."
           maxWidthClass="sm:max-w-[1000px]"
           footer={
             <StudioButton
               variant="primary"
-              onClick={() => setFullscreen(false)}
+              pill
+              onClick={() => onFullscreenChange(false)}
             >
               Done editing
             </StudioButton>

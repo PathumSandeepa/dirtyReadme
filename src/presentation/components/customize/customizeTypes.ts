@@ -1,3 +1,5 @@
+import type { ReadmeSectionId } from "@/domain/profile/entities";
+
 export type CustomizePartId = "header" | "about" | "stack" | "links" | "creature";
 
 export interface CustomizePartMeta {
@@ -14,33 +16,33 @@ export const CUSTOMIZE_PARTS: CustomizePartMeta[] = [
     group: "text-stack",
     label: "Header",
     description: "Edit your profile heading, role tagline and text alignment.",
-    nextLabel: "Next part: About",
+    nextLabel: "Next: About",
   },
   {
     id: "about",
     group: "text-stack",
     label: "About",
-    description: "Insert dynamic values, templates and images into your intro.",
-    nextLabel: "Next part: Tech stack",
+    description: "Write your intro, insert quick snippets and add media blocks.",
+    nextLabel: "Next: Tech stack",
   },
   {
     id: "stack",
     group: "text-stack",
     label: "Tech stack",
-    description: "Group badges into cards and pick from 202 skills.",
-    nextLabel: "Next part: Links",
+    description: "Organize badges into groups and pick from 202 skills.",
+    nextLabel: "Next: Links",
   },
   {
     id: "links",
     group: "text-stack",
     label: "Links",
     description: "Add social, writing and portfolio link badges.",
-    nextLabel: "Next part: Creature",
+    nextLabel: "Next: Creature",
   },
   {
     id: "creature",
     group: "creature",
-    label: "Creature",
+    label: "Banner & Creature",
     description: "Customize your animated creature or upload a custom banner image.",
     nextLabel: "Continue to publish",
   },
@@ -54,4 +56,32 @@ export function isCustomizePartId(value: string): value is CustomizePartId {
     value === "links" ||
     value === "creature"
   );
+}
+
+export function sectionIdToPartId(sectionId: ReadmeSectionId): CustomizePartId {
+  switch (sectionId) {
+    case "intro":
+      return "header";
+    case "stack":
+      return "stack";
+    case "links":
+      return "links";
+    case "creature":
+    case "stats":
+      return "creature";
+  }
+}
+
+export function partIdToSectionId(partId: CustomizePartId): ReadmeSectionId {
+  switch (partId) {
+    case "header":
+    case "about":
+      return "intro";
+    case "stack":
+      return "stack";
+    case "links":
+      return "links";
+    case "creature":
+      return "creature";
+  }
 }

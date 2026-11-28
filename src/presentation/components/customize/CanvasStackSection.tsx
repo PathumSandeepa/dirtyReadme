@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   ArrowDown,
   ArrowUp,
   EyeOff,
+  GripVertical,
   Plus,
   Search,
   Trash2,
@@ -68,7 +70,16 @@ interface PointerDragState {
   overNewGroup: boolean;
 }
 
-export function CanvasStackSection({
+interface GroupDragState {
+  cardId: string;
+  title: string;
+  fromIdx: number;
+  targetIdx: number;
+  x: number;
+  y: number;
+}
+
+export const CanvasStackSection = memo(function CanvasStackSection({
   readmeConfig,
   activePart,
   selectedStackCardId,
@@ -95,11 +106,25 @@ export function CanvasStackSection({
   const [dragState, setDragState] = useState<PointerDragState | null>(null);
   const dragStateRef = useRef<PointerDragState | null>(null);
   const ghostRef = useRef<HTMLDivElement | null>(null);
+  const rafRef = useRef<number | null>(null);
   const dragPendingRef = useRef<{
     badgeId: string;
     label: string;
     src: string;
     fromCardId: string;
+    startX: number;
+    startY: number;
+  } | null>(null);
+
+  const [groupDragState, setGroupDragState] = useState<GroupDragState | null>(
+    null
+  );
+  const groupDragRef = useRef<GroupDragState | null>(null);
+  const groupGhostRef = useRef<HTMLDivElement | null>(null);
+  const groupPendingRef = useRef<{
+    cardId: string;
+    title: string;
+    fromIdx: number;
     startX: number;
     startY: number;
   } | null>(null);
@@ -120,7 +145,7 @@ export function CanvasStackSection({
   );
   const [customName, setCustomName] = useState("");
   const [customSlug, setCustomSlug] = useState("");
-  const [customColor, setCustomColor] = useState("#2563EB");
+  const [customColor, setCustomColor] = useState("#0D9488");
 
   const totalBadgeCount = useMemo(
     () => visibleCards.reduce((sum, c) => sum + c.badgeIds.length, 0),
@@ -145,20 +170,86 @@ export function CanvasStackSection({
 
   const latestStackRefs = useRef({
     visibleCards,
+    stackCards: readmeConfig.stackCards,
     onAddStackCard,
     onMoveBadgeAcrossCards,
+    onReorderStackCards,
   });
   useEffect(() => {
     latestStackRefs.current = {
       visibleCards,
+      stackCards: readmeConfig.stackCards,
       onAddStackCard,
       onMoveBadgeAcrossCards,
+      onReorderStackCards,
     };
   });
 
-  // Global pointer listeners for drag-and-drop
+  // Global pointer listeners for badge drag-and-drop AND group card drag-and-drop
   useEffect(() => {
     const handlePointerMove = (event: PointerEvent) => {
+      // 1. Check pending group drag
+      const pendingGroup = groupPendingRef.current;
+      const currentGroupDrag = groupDragRef.current;
+      if (pendingGroup && !currentGroupDrag) {
+        if (
+          Math.hypot(
+            event.clientX - pendingGroup.startX,
+            event.clientY - pendingGroup.startY
+          ) >= 4
+        ) {
+          const initGroup: GroupDragState = {
+            cardId: pendingGroup.cardId,
+            title: pendingGroup.title,
+            fromIdx: pendingGroup.fromIdx,
+            targetIdx: pendingGroup.fromIdx,
+            x: event.clientX,
+            y: event.clientY,
+          };
+          groupDragRef.current = initGroup;
+          setGroupDragState(initGroup);
+        }
+        return;
+      }
+
+      if (currentGroupDrag) {
+        const cx = event.clientX;
+        const cy = event.clientY;
+        if (groupGhostRef.current) {
+          groupGhostRef.current.style.transform = `translate3d(${cx + 12}px, ${cy + 12}px, 0)`;
+        }
+        if (rafRef.current !== null) return;
+        rafRef.current = window.requestAnimationFrame(() => {
+          rafRef.current = null;
+          const activeGroup = groupDragRef.current;
+          if (!activeGroup) return;
+          const groupNodes = document.querySelectorAll<HTMLElement>(
+            "[data-group-drop]"
+          );
+          let bestIdx = activeGroup.targetIdx;
+          let bestDist = Infinity;
+          groupNodes.forEach((node) => {
+            const idxStr = node.dataset.groupIndex;
+            if (idxStr === undefined) return;
+            const idx = Number(idxStr);
+            const rect = node.getBoundingClientRect();
+            const midY = rect.top + rect.height / 2;
+            const dist = Math.abs(cy - midY);
+            if (dist < bestDist) {
+              bestDist = dist;
+              bestIdx = idx;
+            }
+          });
+          if (bestIdx !== activeGroup.targetIdx) {
+            const updated = { ...activeGroup, targetIdx: bestIdx };
+            groupDragRef.current = updated;
+            setGroupDragState(updated);
+          }
+        });
+        return;
+      }
+
+      // 2. Check pending badge drag
       const pending = dragPendingRef.current;
       const currentDrag = dragStateRef.current;
       if (pending && !currentDrag) {
@@ -182,90 +273,111 @@ export function CanvasStackSection({
       }
 
       if (!currentDrag) return;
+      const clientX = event.clientX;
+      const clientY = event.clientY;
       if (ghostRef.current) {
-        ghostRef.current.style.transform = `translate3d(${event.clientX + 12}px, ${event.clientY + 12}px, 0)`;
+        ghostRef.current.style.transform = `translate3d(${clientX + 12}px, ${clientY + 12}px, 0)`;
       }
 
-      const el = document.elementFromPoint(event.clientX, event.clientY);
-      const newGroupEl = el?.closest<HTMLElement>("[data-new-group-drop]");
-      if (newGroupEl) {
+      if (rafRef.current !== null) return;
+      rafRef.current = window.requestAnimationFrame(() => {
+        rafRef.current = null;
+        const activeDrag = dragStateRef.current;
+        if (!activeDrag) return;
+
+        const el = document.elementFromPoint(clientX, clientY);
+        const newGroupEl = el?.closest<HTMLElement>("[data-new-group-drop]");
+        if (newGroupEl) {
+          if (!activeDrag.overNewGroup || activeDrag.targetCardId !== null) {
+            const updated: PointerDragState = {
+              ...activeDrag,
+              targetCardId: null,
+              targetBeforeBadgeId: undefined,
+              overNewGroup: true,
+            };
+            dragStateRef.current = updated;
+            setDragState(updated);
+          }
+          return;
+        }
+
+        const groupEl = el?.closest<HTMLElement>("[data-group-drop]");
+        if (!groupEl) return;
+
+        const cardId = groupEl.dataset.groupDrop ?? null;
+        const card = latestStackRefs.current.visibleCards.find(
+          (c) => c.id === cardId
+        );
+        const badgeNodes = groupEl.querySelectorAll<HTMLElement>(
+          "[data-badge-drop='true']"
+        );
+
+        let beforeId: string | undefined;
+        if (badgeNodes.length > 0 && card) {
+          let bestNode: HTMLElement | null = null;
+          let bestDist = Infinity;
+          badgeNodes.forEach((node) => {
+            const rect = node.getBoundingClientRect();
+            const cx = rect.left + rect.width / 2;
+            const cy = rect.top + rect.height / 2;
+            const dist = Math.hypot(clientX - cx, (clientY - cy) * 1.5);
+            if (dist < bestDist) {
+              bestDist = dist;
+              bestNode = node;
+            }
+          });
+          if (bestNode) {
+            const chosen = bestNode as HTMLElement;
+            const badgeId = chosen.dataset.badgeId;
+            const rect = chosen.getBoundingClientRect();
+            const isAfter = clientX > rect.left + rect.width / 2;
+            beforeId = badgeId;
+            if (badgeId && isAfter) {
+              const idx = card.badgeIds.indexOf(badgeId);
+              beforeId =
+                idx >= 0 && idx + 1 < card.badgeIds.length
+                  ? card.badgeIds[idx + 1]
+                  : undefined;
+            }
+          }
+        }
+
         if (
-          !currentDrag.overNewGroup ||
-          currentDrag.targetCardId !== null
+          activeDrag.targetCardId !== cardId ||
+          activeDrag.targetBeforeBadgeId !== beforeId ||
+          activeDrag.overNewGroup
         ) {
           const updated: PointerDragState = {
-            ...currentDrag,
-            targetCardId: null,
-            targetBeforeBadgeId: undefined,
-            overNewGroup: true,
+            ...activeDrag,
+            targetCardId: cardId,
+            targetBeforeBadgeId: beforeId,
+            overNewGroup: false,
           };
           dragStateRef.current = updated;
           setDragState(updated);
         }
-        return;
-      }
-
-      const groupEl = el?.closest<HTMLElement>("[data-group-drop]");
-      if (!groupEl) return;
-
-      const cardId = groupEl.dataset.groupDrop ?? null;
-      const card = latestStackRefs.current.visibleCards.find(
-        (c) => c.id === cardId
-      );
-      const badgeNodes = groupEl.querySelectorAll<HTMLElement>(
-        "[data-badge-drop='true']"
-      );
-
-      let beforeId: string | undefined;
-      if (badgeNodes.length > 0 && card) {
-        let bestNode: HTMLElement | null = null;
-        let bestDist = Infinity;
-        badgeNodes.forEach((node) => {
-          const rect = node.getBoundingClientRect();
-          const cx = rect.left + rect.width / 2;
-          const cy = rect.top + rect.height / 2;
-          const dist = Math.hypot(
-            event.clientX - cx,
-            (event.clientY - cy) * 1.5
-          );
-          if (dist < bestDist) {
-            bestDist = dist;
-            bestNode = node;
-          }
-        });
-        if (bestNode) {
-          const chosen = bestNode as HTMLElement;
-          const badgeId = chosen.dataset.badgeId;
-          const rect = chosen.getBoundingClientRect();
-          const isAfter = event.clientX > rect.left + rect.width / 2;
-          beforeId = badgeId;
-          if (badgeId && isAfter) {
-            const idx = card.badgeIds.indexOf(badgeId);
-            beforeId =
-              idx >= 0 && idx + 1 < card.badgeIds.length
-                ? card.badgeIds[idx + 1]
-                : undefined;
-          }
-        }
-      }
-
-      if (
-        currentDrag.targetCardId !== cardId ||
-        currentDrag.targetBeforeBadgeId !== beforeId ||
-        currentDrag.overNewGroup
-      ) {
-        const updated: PointerDragState = {
-          ...currentDrag,
-          targetCardId: cardId,
-          targetBeforeBadgeId: beforeId,
-          overNewGroup: false,
-        };
-        dragStateRef.current = updated;
-        setDragState(updated);
-      }
+      });
     };
 
     const handlePointerUp = () => {
+      if (rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+
+      groupPendingRef.current = null;
+      const finishedGroup = groupDragRef.current;
+      if (finishedGroup) {
+        groupDragRef.current = null;
+        setGroupDragState(null);
+        if (finishedGroup.fromIdx !== finishedGroup.targetIdx) {
+          latestStackRefs.current.onReorderStackCards(
+            finishedGroup.fromIdx,
+            finishedGroup.targetIdx
+          );
+        }
+      }
+
       dragPendingRef.current = null;
       const currentDrag = dragStateRef.current;
       if (!currentDrag) return;
@@ -292,6 +404,9 @@ export function CanvasStackSection({
     window.addEventListener("pointerup", handlePointerUp);
     window.addEventListener("pointercancel", handlePointerUp);
     return () => {
+      if (rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current);
+      }
       window.removeEventListener("pointermove", handlePointerMove);
       window.removeEventListener("pointerup", handlePointerUp);
       window.removeEventListener("pointercancel", handlePointerUp);
@@ -353,7 +468,6 @@ export function CanvasStackSection({
 
   return (
     <div data-canvas-section="stack" className="flex flex-col gap-3">
-      {/* Screen reader live announcements for keyboard drag */}
       <div aria-live="polite" className="sr-only">
         {liveAnnouncement}
       </div>
@@ -366,24 +480,32 @@ export function CanvasStackSection({
 
         const selectedBlock =
           activePart === "stack" && selectedStackCardId === card.id;
+        const isGroupDragging = groupDragState?.cardId === card.id;
+        const isGroupDropTarget =
+          groupDragState &&
+          groupDragState.cardId !== card.id &&
+          groupDragState.targetIdx === cardIdx;
 
         return (
           <div
             key={card.id}
             data-group-drop={card.id}
+            data-group-index={cardIdx}
             onClick={() => onSelectGroup(card.id)}
             className={cn(
-              "group relative flex cursor-pointer flex-col gap-2 rounded-[8px] px-3 py-2.5 transition-colors duration-150",
+              "group relative flex cursor-pointer flex-col gap-2 rounded-[12px] px-3 py-2.5 transition-colors duration-150",
               selectedBlock
-                ? "bg-[var(--surface-3)]/35"
-                : "hover:bg-[var(--surface-2)]/30"
+                ? "bg-[var(--gh-surface)]/55"
+                : "hover:bg-[var(--gh-surface)]/30",
+              isGroupDragging && "opacity-45",
+              isGroupDropTarget && "ring-2 ring-[var(--ember)]"
             )}
           >
             {/* Floating group handle */}
             <div
               onClick={(e) => e.stopPropagation()}
               className={cn(
-                "absolute -top-3 right-2 z-10 flex items-center gap-0.5 rounded-[8px] bg-[var(--surface)] p-1 text-[var(--text)] shadow-[var(--shadow-float)] transition-opacity duration-150",
+                "absolute -top-3 right-2 z-10 flex items-center gap-0.5 rounded-full border border-[var(--line)] bg-[var(--surface)] p-1 text-[var(--text)] shadow-[var(--shadow-float)] transition-opacity duration-150",
                 selectedBlock
                   ? "pointer-events-auto opacity-100"
                   : "pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100"
@@ -391,11 +513,31 @@ export function CanvasStackSection({
             >
               <button
                 type="button"
+                aria-label="Drag group to reorder"
+                title="Drag group to reorder"
+                style={{ touchAction: "none" }}
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  groupPendingRef.current = {
+                    cardId: card.id,
+                    title: card.title.trim() || "Tech stack group",
+                    fromIdx: cardIdx,
+                    startX: e.clientX,
+                    startY: e.clientY,
+                  };
+                }}
+                className="flex size-6 cursor-grab items-center justify-center rounded-full text-[var(--text-2)] hover:bg-[var(--surface-2)] hover:text-[var(--text)] active:cursor-grabbing"
+              >
+                <GripVertical className="size-3.5" />
+              </button>
+              <button
+                type="button"
                 disabled={cardIdx === 0}
                 onClick={() => onReorderStackCards(cardIdx, cardIdx - 1)}
                 aria-label="Move group up"
                 title="Move up"
-                className="flex size-7 cursor-pointer items-center justify-center rounded-[6px] text-[var(--text-2)] hover:bg-[var(--surface-2)] hover:text-[var(--text)] disabled:opacity-35"
+                className="flex size-6 cursor-pointer items-center justify-center rounded-full text-[var(--text-2)] hover:bg-[var(--surface-2)] hover:text-[var(--text)] disabled:opacity-35"
               >
                 <ArrowUp className="size-3.5" />
               </button>
@@ -405,7 +547,7 @@ export function CanvasStackSection({
                 onClick={() => onReorderStackCards(cardIdx, cardIdx + 1)}
                 aria-label="Move group down"
                 title="Move down"
-                className="flex size-7 cursor-pointer items-center justify-center rounded-[6px] text-[var(--text-2)] hover:bg-[var(--surface-2)] hover:text-[var(--text)] disabled:opacity-35"
+                className="flex size-6 cursor-pointer items-center justify-center rounded-full text-[var(--text-2)] hover:bg-[var(--surface-2)] hover:text-[var(--text)] disabled:opacity-35"
               >
                 <ArrowDown className="size-3.5" />
               </button>
@@ -414,7 +556,7 @@ export function CanvasStackSection({
                 onClick={() => onToggleStackCardVisibility(card.id, false)}
                 aria-label="Hide group"
                 title="Hide"
-                className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-[6px] px-2 text-[12px] text-[var(--text-2)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
+                className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-full px-2 text-[11px] text-[var(--text-2)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
               >
                 <EyeOff className="size-3" />
                 <span>Hide</span>
@@ -424,7 +566,7 @@ export function CanvasStackSection({
                 onClick={() => onDeleteStackCard(card.id)}
                 aria-label="Delete group"
                 title="Delete group"
-                className="flex size-7 cursor-pointer items-center justify-center rounded-[6px] text-[var(--text-2)] hover:bg-[var(--surface-2)] hover:text-[var(--danger)]"
+                className="flex size-6 cursor-pointer items-center justify-center rounded-full text-[var(--text-2)] hover:bg-[var(--surface-2)] hover:text-[var(--danger)]"
               >
                 <Trash2 className="size-3.5" />
               </button>
@@ -470,7 +612,7 @@ export function CanvasStackSection({
                     {isDropBefore && (
                       <span
                         aria-hidden="true"
-                        className="mr-1 h-7 w-[2px] rounded-full bg-[var(--ember)]"
+                        className="mr-1 h-7 w-[2.5px] rounded-full bg-[var(--ember)]"
                       />
                     )}
 
@@ -479,6 +621,7 @@ export function CanvasStackSection({
                       tabIndex={0}
                       aria-label={`${badge.label} badge`}
                       aria-pressed={isKbPicked}
+                      style={{ touchAction: "none" }}
                       onPointerDown={(e) => {
                         if (
                           (e.target as HTMLElement).closest(
@@ -571,8 +714,8 @@ export function CanvasStackSection({
                         }
                       }}
                       className={cn(
-                        "relative inline-flex cursor-grab items-center rounded-[4px] select-none active:cursor-grabbing",
-                        isBeingDragged && "opacity-35",
+                        "relative inline-flex cursor-grab items-center rounded-[4px] transition-transform duration-150 select-none active:cursor-grabbing",
+                        isBeingDragged && "scale-95 opacity-30",
                         isKbPicked && "ring-2 ring-[var(--ember)]"
                       )}
                     >
@@ -592,7 +735,7 @@ export function CanvasStackSection({
                           e.stopPropagation();
                           onRemoveBadgeFromCard(card.id, badge.id);
                         }}
-                        className="absolute -top-2 -right-2 flex size-6 cursor-pointer items-center justify-center rounded-full bg-[var(--surface)] text-[var(--text)] opacity-0 shadow-[var(--shadow-float)] transition-opacity duration-150 group-hover/badge:opacity-100 group-focus-within/badge:opacity-100 hover:text-[var(--danger)]"
+                        className="absolute -top-2 -right-2 flex size-5 cursor-pointer items-center justify-center rounded-full border border-[var(--line)] bg-[var(--surface)] text-[var(--text)] opacity-0 shadow-[var(--shadow-float)] transition-opacity duration-150 group-hover/badge:opacity-100 group-focus-within/badge:opacity-100 hover:text-[var(--danger)]"
                       >
                         <X className="size-3" />
                       </button>
@@ -607,7 +750,7 @@ export function CanvasStackSection({
                 dragState.targetBeforeBadgeId === undefined && (
                   <span
                     aria-hidden="true"
-                    className="h-7 w-[2px] rounded-full bg-[var(--ember)]"
+                    className="h-7 w-[2.5px] rounded-full bg-[var(--ember)]"
                   />
                 )}
 
@@ -625,7 +768,7 @@ export function CanvasStackSection({
                       type="button"
                       onClick={(e) => e.stopPropagation()}
                       aria-label={`Add badge to ${card.title || "group"}`}
-                      className="inline-flex size-7 cursor-pointer items-center justify-center rounded-[6px] bg-[var(--gh-surface)] text-[var(--gh-muted)] transition-colors hover:text-[var(--gh-text)]"
+                      className="inline-flex size-7 cursor-pointer items-center justify-center rounded-[8px] border border-[var(--gh-border)] bg-[var(--gh-surface)] text-[var(--gh-muted)] transition-colors hover:text-[var(--gh-text)]"
                     />
                   }
                 >
@@ -634,7 +777,7 @@ export function CanvasStackSection({
                 <PopoverContent
                   data-app="studio"
                   onClick={(e) => e.stopPropagation()}
-                  className="w-80 rounded-[12px] border-0 bg-[var(--surface)] p-3.5 text-[var(--text)] ring-0 shadow-[var(--shadow-float)]"
+                  className="w-80 rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-3.5 text-[var(--text)] ring-0 shadow-[var(--shadow-float)]"
                 >
                   <div className="flex flex-col gap-3">
                     <div className="relative">
@@ -686,7 +829,7 @@ export function CanvasStackSection({
                             onAddBadgeToCard(card.id, b.id);
                             setOpenAddCardId(null);
                           }}
-                          className="flex w-full cursor-pointer items-center justify-between rounded-[6px] px-2 py-1.5 text-left text-[12px] hover:bg-[var(--surface-2)]"
+                          className="flex w-full cursor-pointer items-center justify-between rounded-[8px] px-2 py-1.5 text-left text-[12px] hover:bg-[var(--surface-2)]"
                         >
                           <span>{b.label}</span>
                           <span className="text-[11px] text-[var(--text-3)]">
@@ -769,35 +912,56 @@ export function CanvasStackSection({
         );
       })}
 
-      {/* "New group" drop zone shown while dragging */}
+      {/* "New group" drop zone shown while dragging badge */}
       {dragState && (
         <div
           data-new-group-drop="true"
           className={cn(
-            "flex items-center justify-center rounded-[8px] border border-dashed py-3 text-[12px] font-medium transition-colors",
+            "flex items-center justify-center rounded-[12px] border border-dashed py-3 text-[12px] font-medium transition-colors",
             dragState.overNewGroup
               ? "border-[var(--ember)] bg-[var(--ember-soft)] text-[var(--text)]"
               : "border-[var(--gh-border)] text-[var(--gh-muted)]"
           )}
         >
-          New group
+          Drop here to create a new stack group
         </div>
       )}
 
-      {/* Lifted floating ghost */}
-      {dragState && (
-        <div
-          ref={ghostRef}
-          style={{
-            left: 0,
-            top: 0,
-            transform: `translate3d(${dragState.x + 12}px, ${dragState.y + 12}px, 0)`,
-          }}
-          className="pointer-events-none fixed z-50 scale-105 opacity-95 shadow-[var(--shadow-float)] will-change-transform"
-        >
-          <img src={dragState.src} alt={dragState.label} className="h-7 w-auto" />
-        </div>
-      )}
+      {/* Portal-rendered floating badge ghost */}
+      {dragState &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            ref={ghostRef}
+            style={{
+              left: 0,
+              top: 0,
+              transform: `translate3d(${dragState.x + 12}px, ${dragState.y + 12}px, 0)`,
+            }}
+            className="pointer-events-none fixed z-[100] scale-105 opacity-95 drop-shadow-lg will-change-transform"
+          >
+            <img src={dragState.src} alt={dragState.label} className="h-7 w-auto" />
+          </div>,
+          document.body
+        )}
+
+      {/* Portal-rendered floating group ghost */}
+      {groupDragState &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            ref={groupGhostRef}
+            style={{
+              left: 0,
+              top: 0,
+              transform: `translate3d(${groupDragState.x + 12}px, ${groupDragState.y + 12}px, 0)`,
+            }}
+            className="pointer-events-none fixed z-[100] rounded-full border border-[var(--line)] bg-[var(--surface)] px-3 py-1.5 text-[12px] font-semibold text-[var(--text)] shadow-[var(--shadow-float)] will-change-transform"
+          >
+            {groupDragState.title}
+          </div>,
+          document.body
+        )}
     </div>
   );
-}
+});

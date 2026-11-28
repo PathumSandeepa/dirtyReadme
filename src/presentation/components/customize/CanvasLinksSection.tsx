@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, Edit3, EyeOff, Plus, X } from "lucide-react";
+import { memo, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { Edit3, EyeOff, Plus, X } from "lucide-react";
 import { cn } from "cn";
 import type { CreatureConfig } from "@/domain/creature/entities";
 import {
@@ -41,7 +42,7 @@ interface LinkDragState {
   targetIndex: number;
 }
 
-export function CanvasLinksSection({
+export const CanvasLinksSection = memo(function CanvasLinksSection({
   creatureConfig,
   readmeConfig,
   activePart,
@@ -59,6 +60,7 @@ export function CanvasLinksSection({
   const dragStateRef = useRef<LinkDragState | null>(null);
   const ghostRef = useRef<HTMLDivElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const rafRef = useRef<number | null>(null);
   const dragPendingRef = useRef<{
     linkId: string;
     label: string;
@@ -89,9 +91,15 @@ export function CanvasLinksSection({
     onShowUndoToast("Link removed");
   };
 
-  const latestCallbacksRef = useRef({ reorderEnabledLinks, enabledLinksLength: enabledLinks.length });
+  const latestCallbacksRef = useRef({
+    reorderEnabledLinks,
+    enabledLinksLength: enabledLinks.length,
+  });
   useEffect(() => {
-    latestCallbacksRef.current = { reorderEnabledLinks, enabledLinksLength: enabledLinks.length };
+    latestCallbacksRef.current = {
+      reorderEnabledLinks,
+      enabledLinksLength: enabledLinks.length,
+    };
   });
 
   useEffect(() => {
@@ -122,46 +130,64 @@ export function CanvasLinksSection({
       }
 
       if (!currentDrag) return;
+      const clientX = event.clientX;
+      const clientY = event.clientY;
       if (ghostRef.current) {
-        ghostRef.current.style.transform = `translate3d(${event.clientX + 12}px, ${event.clientY + 12}px, 0)`;
+        ghostRef.current.style.transform = `translate3d(${clientX + 12}px, ${clientY + 12}px, 0)`;
       }
 
-      const nodes = containerRef.current?.querySelectorAll<HTMLElement>("[data-link-drop='true']");
-      if (!nodes || nodes.length === 0) return;
+      if (rafRef.current !== null) return;
+      rafRef.current = window.requestAnimationFrame(() => {
+        rafRef.current = null;
+        const active = dragStateRef.current;
+        if (!active) return;
 
-      let bestIdx = currentDrag.targetIndex;
-      let bestDist = Infinity;
-      let isAfter = false;
+        const nodes = containerRef.current?.querySelectorAll<HTMLElement>(
+          "[data-link-drop='true']"
+        );
+        if (!nodes || nodes.length === 0) return;
 
-      nodes.forEach((node) => {
-        const idx = Number(node.dataset.linkIndex);
-        if (Number.isNaN(idx)) return;
-        const rect = node.getBoundingClientRect();
-        const cx = rect.left + rect.width / 2;
-        const cy = rect.top + rect.height / 2;
-        const dist = Math.hypot(event.clientX - cx, (event.clientY - cy) * 1.5);
-        if (dist < bestDist) {
-          bestDist = dist;
-          bestIdx = idx;
-          isAfter = event.clientX > cx;
+        let bestIdx = active.targetIndex;
+        let bestDist = Infinity;
+        let isAfter = false;
+
+        nodes.forEach((node) => {
+          const idx = Number(node.dataset.linkIndex);
+          if (Number.isNaN(idx)) return;
+          const rect = node.getBoundingClientRect();
+          const cx = rect.left + rect.width / 2;
+          const cy = rect.top + rect.height / 2;
+          const dist = Math.hypot(clientX - cx, (clientY - cy) * 1.5);
+          if (dist < bestDist) {
+            bestDist = dist;
+            bestIdx = idx;
+            isAfter = clientX > cx;
+          }
+        });
+
+        const rawSlot = isAfter ? bestIdx + 1 : bestIdx;
+        const maxIdx = Math.max(
+          0,
+          latestCallbacksRef.current.enabledLinksLength - 1
+        );
+        const nextTarget = Math.max(
+          0,
+          Math.min(maxIdx, rawSlot > active.fromIndex ? rawSlot - 1 : rawSlot)
+        );
+
+        if (nextTarget !== active.targetIndex) {
+          const updated = { ...active, targetIndex: nextTarget };
+          dragStateRef.current = updated;
+          setDragState(updated);
         }
       });
-
-      const rawSlot = isAfter ? bestIdx + 1 : bestIdx;
-      const maxIdx = Math.max(0, latestCallbacksRef.current.enabledLinksLength - 1);
-      const nextTarget = Math.max(
-        0,
-        Math.min(maxIdx, rawSlot > currentDrag.fromIndex ? rawSlot - 1 : rawSlot)
-      );
-
-      if (nextTarget !== currentDrag.targetIndex) {
-        const updated = { ...currentDrag, targetIndex: nextTarget };
-        dragStateRef.current = updated;
-        setDragState(updated);
-      }
     };
 
     const handlePointerUp = () => {
+      if (rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
       dragPendingRef.current = null;
       const currentDrag = dragStateRef.current;
       if (!currentDrag) return;
@@ -179,6 +205,9 @@ export function CanvasLinksSection({
     window.addEventListener("pointerup", handlePointerUp);
     window.addEventListener("pointercancel", handlePointerUp);
     return () => {
+      if (rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current);
+      }
       window.removeEventListener("pointermove", handlePointerMove);
       window.removeEventListener("pointerup", handlePointerUp);
       window.removeEventListener("pointercancel", handlePointerUp);
@@ -193,53 +222,35 @@ export function CanvasLinksSection({
       data-canvas-section="links"
       onClick={onSelectLinks}
       className={cn(
-        "group relative flex cursor-pointer flex-wrap items-center gap-2 rounded-[8px] px-3 py-2.5 transition-colors duration-150",
+        "group relative flex cursor-pointer flex-wrap items-center gap-2 rounded-[12px] px-3 py-2.5 transition-colors duration-150",
         isAlignedLeft ? "justify-start" : "justify-center",
         activePart === "links"
-          ? "bg-[var(--surface-3)]/35"
-          : "hover:bg-[var(--surface-2)]/30"
+          ? "bg-[var(--gh-surface)]/55"
+          : "hover:bg-[var(--gh-surface)]/30"
       )}
     >
       <div aria-live="polite" className="sr-only">
         {liveAnnouncement}
       </div>
 
-      {/* Floating group handle */}
+      {/* Inline quick controls */}
       <div
         onClick={(e) => e.stopPropagation()}
-        className="pointer-events-none absolute -top-3 right-2 z-10 flex items-center gap-0.5 rounded-[8px] bg-[var(--surface)] p-1 text-[var(--text)] opacity-0 shadow-[var(--shadow-float)] transition-opacity duration-150 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100"
+        className="pointer-events-none absolute -top-3 right-2 z-10 flex items-center gap-0.5 rounded-full border border-[var(--line)] bg-[var(--surface)] p-1 text-[var(--text)] opacity-0 shadow-[var(--shadow-float)] transition-opacity duration-150 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100"
       >
         <button
           type="button"
           onClick={onSelectLinks}
-          className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-[6px] px-2 text-[12px] font-medium text-[var(--text)] hover:bg-[var(--surface-2)]"
+          className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-full px-2 text-[11px] font-medium text-[var(--text)] hover:bg-[var(--surface-2)]"
         >
           <Edit3 className="size-3" />
           <span>Edit</span>
         </button>
         <button
           type="button"
-          disabled
-          title="Order follows your tech stack"
-          aria-label="Move links up"
-          className="flex size-7 items-center justify-center rounded-[6px] text-[var(--text-3)] opacity-40"
-        >
-          <ArrowUp className="size-3.5" />
-        </button>
-        <button
-          type="button"
-          disabled
-          title="Order sits above the banner"
-          aria-label="Move links down"
-          className="flex size-7 items-center justify-center rounded-[6px] text-[var(--text-3)] opacity-40"
-        >
-          <ArrowDown className="size-3.5" />
-        </button>
-        <button
-          type="button"
           onClick={onHideLinks}
           aria-label="Hide links row"
-          className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-[6px] px-2 text-[12px] text-[var(--text-2)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
+          className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-full px-2 text-[11px] text-[var(--text-2)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
         >
           <EyeOff className="size-3" />
           <span>Hide</span>
@@ -266,7 +277,7 @@ export function CanvasLinksSection({
             {isDropBefore && (
               <span
                 aria-hidden="true"
-                className="mr-1 h-7 w-[2px] rounded-full bg-[var(--ember)]"
+                className="mr-1 h-7 w-[2.5px] rounded-full bg-[var(--ember)]"
               />
             )}
 
@@ -274,6 +285,7 @@ export function CanvasLinksSection({
               href={href}
               draggable={false}
               aria-label={`${link.label} link`}
+              style={{ touchAction: "none" }}
               onPointerDown={(e) => {
                 if (
                   (e.target as HTMLElement).closest("[data-remove-link]")
@@ -365,8 +377,8 @@ export function CanvasLinksSection({
                 }
               }}
               className={cn(
-                "relative inline-flex cursor-grab items-center rounded-[4px] select-none active:cursor-grabbing",
-                isBeingDragged && "opacity-35",
+                "relative inline-flex cursor-grab items-center rounded-[4px] transition-transform duration-150 select-none active:cursor-grabbing",
+                isBeingDragged && "scale-95 opacity-30",
                 isKbPicked && "ring-2 ring-[var(--ember)]"
               )}
             >
@@ -387,7 +399,7 @@ export function CanvasLinksSection({
                 e.stopPropagation();
                 removeLink(link.id);
               }}
-              className="absolute -top-2 -right-2 flex size-6 cursor-pointer items-center justify-center rounded-full bg-[var(--surface)] text-[var(--text)] opacity-0 shadow-[var(--shadow-float)] transition-opacity duration-150 group-hover/link:opacity-100 group-focus-within/link:opacity-100 hover:text-[var(--danger)]"
+              className="absolute -top-2 -right-2 flex size-5 cursor-pointer items-center justify-center rounded-full border border-[var(--line)] bg-[var(--surface)] text-[var(--text)] opacity-0 shadow-[var(--shadow-float)] transition-opacity duration-150 group-hover/link:opacity-100 group-focus-within/link:opacity-100 hover:text-[var(--danger)]"
             >
               <X className="size-3" />
             </button>
@@ -403,7 +415,7 @@ export function CanvasLinksSection({
               type="button"
               onClick={(e) => e.stopPropagation()}
               aria-label="Add link"
-              className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-[6px] bg-[var(--gh-surface)] px-2 text-[11px] font-medium text-[var(--gh-muted)] transition-colors hover:text-[var(--gh-text)]"
+              className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-[8px] border border-[var(--gh-border)] bg-[var(--gh-surface)] px-2 text-[11px] font-medium text-[var(--gh-muted)] transition-colors hover:text-[var(--gh-text)]"
             />
           }
         >
@@ -413,7 +425,7 @@ export function CanvasLinksSection({
         <PopoverContent
           data-app="studio"
           onClick={(e) => e.stopPropagation()}
-          className="w-72 rounded-[12px] border-0 bg-[var(--surface)] p-3 text-[var(--text)] ring-0 shadow-[var(--shadow-float)]"
+          className="w-72 rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-3.5 text-[var(--text)] ring-0 shadow-[var(--shadow-float)]"
         >
           <div className="mb-2 text-[12px] font-semibold text-[var(--text)]">
             Add platform link
@@ -438,7 +450,7 @@ export function CanvasLinksSection({
                   ]);
                   setAddOpen(false);
                 }}
-                className="flex cursor-pointer items-center gap-2 rounded-[6px] bg-[var(--surface-2)] px-2.5 py-1.5 text-left text-[12px] font-medium text-[var(--text)] hover:bg-[var(--surface-3)]"
+                className="flex cursor-pointer items-center gap-2 rounded-[8px] bg-[var(--surface-2)] px-2.5 py-1.5 text-left text-[12px] font-medium text-[var(--text)] hover:bg-[var(--surface-3)]"
               >
                 <span
                   className="size-2 shrink-0 rounded-full"
@@ -451,20 +463,23 @@ export function CanvasLinksSection({
         </PopoverContent>
       </Popover>
 
-      {/* Floating ghost */}
-      {dragState && (
-        <div
-          ref={ghostRef}
-          style={{
-            left: 0,
-            top: 0,
-            transform: `translate3d(${dragState.x + 12}px, ${dragState.y + 12}px, 0)`,
-          }}
-          className="pointer-events-none fixed z-50 scale-105 opacity-95 shadow-[var(--shadow-float)] will-change-transform"
-        >
-          <img src={dragState.src} alt={dragState.label} className="h-7 w-auto" />
-        </div>
-      )}
+      {/* Portal-rendered floating ghost (immune to ancestor CSS zoom) */}
+      {dragState &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            ref={ghostRef}
+            style={{
+              left: 0,
+              top: 0,
+              transform: `translate3d(${dragState.x + 12}px, ${dragState.y + 12}px, 0)`,
+            }}
+            className="pointer-events-none fixed z-[100] scale-105 opacity-95 drop-shadow-lg will-change-transform"
+          >
+            <img src={dragState.src} alt={dragState.label} className="h-7 w-auto" />
+          </div>,
+          document.body
+        )}
     </div>
   );
-}
+});

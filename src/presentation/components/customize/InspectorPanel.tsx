@@ -32,6 +32,7 @@ interface RightSidebarContentProps {
   partContent: React.ReactNode;
   formatContent: React.ReactNode;
   pageContent: React.ReactNode;
+  onCollapse?: () => void;
 }
 
 export function RightSidebarContent({
@@ -42,46 +43,62 @@ export function RightSidebarContent({
   partContent,
   formatContent,
   pageContent,
+  onCollapse,
 }: RightSidebarContentProps) {
   const meta = getPartMeta(activePart);
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-[12px] bg-[var(--surface)]">
-      <div className="shrink-0 p-6 pb-3">
-        <StudioSegmentedControl<RightSidebarTab>
-          ariaLabel="Settings panel tab"
-          size="sm"
-          value={activeTab}
-          onChange={onTabChange}
-          options={[
-            { value: "part", label: "Part" },
-            { value: "format", label: "Format" },
-            { value: "page", label: "Page" },
-          ]}
-        />
+    <div className="flex h-full min-h-0 flex-col overflow-hidden">
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-3">
+        <div className="min-w-0 flex-1">
+          <StudioSegmentedControl<RightSidebarTab>
+            ariaLabel="Inspector tab"
+            size="sm"
+            value={activeTab}
+            onChange={onTabChange}
+            options={[
+              { value: "part", label: "Edit" },
+              { value: "format", label: "Format" },
+              { value: "page", label: "Page" },
+            ]}
+          />
+        </div>
+
+        {onCollapse && (
+          <button
+            type="button"
+            onClick={onCollapse}
+            aria-label="Collapse inspector (])"
+            title="Collapse inspector (])"
+            className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--text-2)] transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
+          >
+            <PanelRightClose className="size-4" />
+          </button>
+        )}
       </div>
 
       {activeTab === "part" && (
-        <div className="shrink-0 px-6 pt-2 pb-4">
+        <div className="shrink-0 px-5 pt-4 pb-2">
           <h2 className="text-[16px] leading-6 font-semibold tracking-[-0.02em] text-[var(--text)]">
             {meta.label}
           </h2>
-          <p className="mt-0.5 text-[12px] leading-5 text-[var(--text-2)]">
+          <p className="mt-0.5 text-[12px] leading-4 text-[var(--text-2)]">
             {meta.description}
           </p>
         </div>
       )}
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6">
+      <div className="min-h-0 flex-1 overflow-y-auto px-5 py-3">
         {activeTab === "part" && partContent}
         {activeTab === "format" && formatContent}
         {activeTab === "page" && pageContent}
       </div>
 
       {activeTab === "part" && (
-        <div className="shrink-0 bg-[var(--surface-2)] px-6 py-4">
+        <div className="shrink-0 border-t border-[var(--line)] bg-[var(--surface-2)]/60 px-5 py-3.5">
           <StudioButton
             variant="primary"
+            pill
             className="w-full justify-between"
             onClick={onAdvancePart}
           >
@@ -99,7 +116,7 @@ interface InspectorPanelProps extends RightSidebarContentProps {
   onToggleCollapsed: () => void;
 }
 
-/** Collapsible 352px right sidebar on desktop viewports (1280px and wider, shortcut "]"). */
+/** Collapsible desktop floating inspector card on viewports >= 1280px (shortcut "]"). */
 export function InspectorPanel({
   collapsed,
   onToggleCollapsed,
@@ -108,52 +125,38 @@ export function InspectorPanel({
   return (
     <TooltipProvider delay={120}>
       <aside
-        aria-label="Settings"
+        aria-label="Inspector"
         className={cn(
-          "hidden h-full shrink-0 flex-col gap-2.5 transition-[width] duration-150 min-[1280px]:flex",
+          "hidden h-full shrink-0 flex-col transition-[width] duration-200 min-[1280px]:flex",
           collapsed
-            ? "w-[44px]"
-            : "w-[410px] min-[1536px]:w-[470px] min-[1760px]:w-[530px]"
+            ? "w-[56px] items-center rounded-[24px] border border-[var(--line)] bg-[var(--surface)] py-3 shadow-[var(--shadow-card)]"
+            : "w-[336px] overflow-hidden rounded-[24px] border border-[var(--line)] bg-[var(--surface)] shadow-[var(--shadow-card)] min-[1536px]:w-[368px]"
         )}
       >
-        <div className="flex items-center justify-between gap-2 px-1">
+        {collapsed ? (
           <Tooltip>
             <TooltipTrigger
               render={
                 <button
                   type="button"
                   onClick={onToggleCollapsed}
-                  aria-label={
-                    collapsed ? "Expand right sidebar" : "Collapse right sidebar"
-                  }
-                  className="flex size-8 cursor-pointer items-center justify-center rounded-[8px] bg-[var(--surface)] text-[var(--text-2)] transition-colors duration-150 hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
+                  aria-label="Expand inspector (])"
+                  className="flex size-10 cursor-pointer items-center justify-center rounded-full bg-[var(--surface-2)] text-[var(--text)] transition-colors duration-150 hover:bg-[var(--surface-3)]"
                 />
               }
             >
-              {collapsed ? (
-                <PanelRightOpen className="size-4" />
-              ) : (
-                <PanelRightClose className="size-4" />
-              )}
+              <PanelRightOpen className="size-4" />
             </TooltipTrigger>
             <TooltipContent
               data-app="studio"
+              side="left"
               className="border-0 bg-[var(--text)] text-[var(--bg)] shadow-[var(--shadow-float)]"
             >
-              {collapsed ? "Expand settings (])" : "Collapse settings (])"}
+              Expand inspector (])
             </TooltipContent>
           </Tooltip>
-          {!collapsed && (
-            <span className="text-[12px] font-semibold tracking-[-0.01em] text-[var(--text-2)]">
-              Settings
-            </span>
-          )}
-        </div>
-
-        {!collapsed && (
-          <div className="min-h-0 flex-1">
-            <RightSidebarContent {...rest} />
-          </div>
+        ) : (
+          <RightSidebarContent {...rest} onCollapse={onToggleCollapsed} />
         )}
       </aside>
     </TooltipProvider>

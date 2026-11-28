@@ -42,7 +42,7 @@ export function StudioSegmentedControl<T extends string>({
       role="radiogroup"
       aria-label={ariaLabel}
       className={cn(
-        "gap-1 rounded-[8px] border-0 bg-[var(--surface-2)] p-1",
+        "gap-1 rounded-[12px] border border-[var(--line)] bg-[var(--surface-2)] p-1",
         layout === "auto"
           ? "inline-flex flex-wrap items-center"
           : cn("grid w-full", colsClass),
@@ -60,7 +60,7 @@ export function StudioSegmentedControl<T extends string>({
             disabled={opt.disabled}
             onClick={() => onChange(opt.value)}
             className={cn(
-              "inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-[6px] border-0 font-medium whitespace-nowrap transition-[color,background-color] duration-150 select-none disabled:cursor-not-allowed disabled:opacity-45 [&_svg]:size-3.5 [&_svg]:shrink-0",
+              "inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-[9px] border-0 font-medium whitespace-nowrap transition-[color,background-color,box-shadow] duration-150 select-none disabled:cursor-not-allowed disabled:opacity-45 [&_svg]:size-3.5 [&_svg]:shrink-0",
               size === "sm"
                 ? "min-h-[34px] px-2 text-[12px] sm:min-h-0 sm:h-7 sm:px-2.5 sm:text-[13px]"
                 : "min-h-[38px] px-2.5 text-[13px] sm:min-h-0 sm:h-8",

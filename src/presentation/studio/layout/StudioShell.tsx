@@ -1,10 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { StudioActionBar } from "./StudioActionBar";
 import { StudioFooter } from "./StudioFooter";
 import { StudioHeader } from "./StudioHeader";
-import { StudioStepper, type StudioMainStep } from "./StudioStepper";
+import type { StudioMainStep } from "./StudioStepper";
 
 interface StudioShellProps {
   username: string;
@@ -13,16 +12,12 @@ interface StudioShellProps {
   currentStep: StudioMainStep;
   onGoHome: () => void;
   onNavigateStep: (step: StudioMainStep) => void;
-  showActionBar?: boolean;
   showFooter?: boolean;
-  backLabel?: string;
-  nextLabel?: string;
-  onBack?: () => void;
-  onNext?: () => void;
+  onPublish?: () => void;
   children: React.ReactNode;
 }
 
-/** Shared Studio frame providing sticky navigation, progress stepper, content area, and bottom action bar. */
+/** Shared Studio frame with ambient backdrop, unified single-row top bar, and flexible content area. */
 export function StudioShell({
   username,
   isDark,
@@ -30,44 +25,33 @@ export function StudioShell({
   currentStep,
   onGoHome,
   onNavigateStep,
-  showActionBar = true,
   showFooter = false,
-  backLabel = "Back",
-  nextLabel = "Next",
-  onBack,
-  onNext,
+  onPublish,
   children,
 }: StudioShellProps) {
   return (
     <div
       data-app="studio"
-      className="flex min-h-screen flex-col bg-[var(--bg)] text-[var(--text)]"
+      className="studio-ambient-bg flex min-h-screen flex-col text-[var(--text)]"
     >
       <StudioHeader
         username={username}
         isDark={isDark}
+        currentStep={currentStep}
         showRepoGuide={
           currentStep !== "connect" && currentStep !== "repository"
         }
+        showPublishCta={currentStep === "customize"}
         onToggleTheme={onToggleTheme}
         onGoHome={onGoHome}
+        onNavigateStep={onNavigateStep}
         onOpenRepoGuide={() => onNavigateStep("repository")}
+        onPublish={onPublish}
       />
 
-      <StudioStepper currentStep={currentStep} onNavigateStep={onNavigateStep} />
-
-      <main className="flex-1">{children}</main>
+      <main className="min-h-0 flex-1">{children}</main>
 
       {showFooter && <StudioFooter />}
-
-      {showActionBar && onBack && onNext && (
-        <StudioActionBar
-          backLabel={backLabel}
-          nextLabel={nextLabel}
-          onBack={onBack}
-          onNext={onNext}
-        />
-      )}
     </div>
   );
 }

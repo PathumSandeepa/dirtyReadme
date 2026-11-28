@@ -13,6 +13,16 @@ export type ProfileTextMode = "structured" | "advanced";
 
 export type BannerSource = "creature" | "custom-image";
 
+export type ReadmeSectionId = "intro" | "stack" | "links" | "creature" | "stats";
+
+export const DEFAULT_SECTION_ORDER: ReadmeSectionId[] = [
+  "intro",
+  "stack",
+  "links",
+  "creature",
+  "stats",
+];
+
 export interface CustomImageMetadata {
   id: string;
   filename: string;
@@ -135,8 +145,10 @@ export interface ReadmeConfig {
   customBannerAlt: string;
   customBannerAlign: "left" | "center" | "right";
   customBannerWidth: number;
+  showIntroSection?: boolean;
   showLinksRow?: boolean;
   showCreatureBanner?: boolean;
+  sectionOrder?: ReadmeSectionId[];
 }
 
 export const DEFAULT_DUMMY_INTRO =
@@ -595,6 +607,8 @@ export const DEFAULT_README_CONFIG: ReadmeConfig = {
   customBannerAlt: "Profile banner",
   customBannerAlign: "center",
   customBannerWidth: 760,
+  showIntroSection: true,
   showLinksRow: true,
   showCreatureBanner: true,
+  sectionOrder: [...DEFAULT_SECTION_ORDER],
 };

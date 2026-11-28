@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Activity,
   AlignCenter,
   AlignLeft,
   AlignRight,
@@ -10,7 +11,9 @@ import {
   Download,
   History,
   Image as ImageIcon,
+  Palette,
   RotateCcw,
+  Sliders,
   Trash2,
   Upload,
 } from "lucide-react";
@@ -48,6 +51,7 @@ import {
 } from "@/domain/profile/entities";
 import { formatFileBytes } from "@/infrastructure/browser/imageStudioEngine";
 import type { GitHubProfileSnapshot } from "@/infrastructure/github/githubClient";
+import { StudioAccordionCard } from "../../../studio/ui/StudioAccordionCard";
 import { StudioButton } from "../../../studio/ui/StudioButton";
 import {
   StudioChipColorPopover,
@@ -163,8 +167,8 @@ export function CreatureInspector({
   const derived = derivePalette(creatureConfig);
   const defaultContrastHudColor =
     waterMode !== "water" &&
-      creatureConfig.backgroundMode === "custom" &&
-      getLuminance(derived.background) > 0.55
+    creatureConfig.backgroundMode === "custom" &&
+    getLuminance(derived.background) > 0.55
       ? "#0F172A"
       : "#D8F3FF";
   const currentHudColor = resolveHudFontColor(creatureConfig);
@@ -182,7 +186,7 @@ export function CreatureInspector({
 
   const hudSampleFontCss =
     creatureConfig.hudFontFamily === "pixel" ||
-      creatureConfig.hudFontFamily === "mono"
+    creatureConfig.hudFontFamily === "mono"
       ? "var(--studio-font-mono)"
       : creatureConfig.hudFontFamily === "serif"
         ? 'Georgia, "Times New Roman", serif'
@@ -196,21 +200,21 @@ export function CreatureInspector({
         : 700;
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       <StudioSwitchRow
         id="inspector-banner-visible"
         checked={readmeConfig.showCreatureBanner !== false}
         onCheckedChange={(checked) =>
           onUpdateReadmeField("showCreatureBanner", checked)
         }
-        label="Show creature in README"
-        description="Includes an optional animated creature or custom image at the bottom of your README."
+        label="Show banner in README"
+        description="Animated GitHub creature or your custom WebP banner."
       />
 
       {readmeConfig.showCreatureBanner !== false && (
         <>
-          {/* Top Source Switch */}
-          <StudioField label="Source">
+          {/* Source Switch */}
+          <StudioField label="Banner source">
             <StudioSegmentedControl<BannerSource>
               ariaLabel="Banner source"
               value={readmeConfig.bannerSource}
@@ -221,7 +225,7 @@ export function CreatureInspector({
                 }
               }}
               options={[
-                { value: "creature", label: "Built in creature" },
+                { value: "creature", label: "Built-in creature" },
                 { value: "custom-image", label: "Custom image" },
               ]}
             />
@@ -229,15 +233,15 @@ export function CreatureInspector({
 
           {readmeConfig.bannerSource === "custom-image" ? (
             /* CUSTOM IMAGE BANNER CONTROLS */
-            <div className="flex flex-col gap-5">
-              <div className="flex flex-col gap-3 rounded-[12px] bg-[var(--surface-2)] p-3.5">
+            <div className="flex flex-col gap-4">
+              <div className="flex flex-col gap-3 rounded-[16px] border border-[var(--line)] bg-[var(--surface-2)]/70 p-3.5">
                 {activeCustomBannerAsset ? (
                   <>
-                    <div className="overflow-hidden rounded-[8px] bg-[#0D1117] p-2">
+                    <div className="overflow-hidden rounded-[12px] border border-[var(--line)] bg-[#0D1117] p-2">
                       <img
                         src={activeCustomBannerAsset.previewUrl}
                         alt={activeCustomBannerAsset.alt}
-                        className="mx-auto max-h-40 w-auto rounded-[4px] object-contain"
+                        className="mx-auto max-h-40 w-auto rounded-[6px] object-contain"
                       />
                     </div>
                     <div className="flex items-center justify-between gap-2 text-[12px] text-[var(--text-2)]">
@@ -245,8 +249,8 @@ export function CreatureInspector({
                         {activeCustomBannerAsset.repoPath}
                       </span>
                       <span className="studio-mono shrink-0 tabular-nums">
-                        {activeCustomBannerAsset.width} by{" "}
-                        {activeCustomBannerAsset.height},{" "}
+                        {activeCustomBannerAsset.width}×
+                        {activeCustomBannerAsset.height} ·{" "}
                         {formatFileBytes(activeCustomBannerAsset.webpSizeBytes)}
                       </span>
                     </div>
@@ -263,7 +267,7 @@ export function CreatureInspector({
                         size="sm"
                         onClick={() => onOpenBannerImageStudio("input")}
                       >
-                        Replace image
+                        Replace
                       </StudioButton>
                       <StudioButton
                         variant="danger"
@@ -277,7 +281,7 @@ export function CreatureInspector({
                   </>
                 ) : (
                   <div className="flex flex-col items-center gap-3 py-4 text-center">
-                    <div className="flex size-10 items-center justify-center rounded-[10px] bg-[var(--surface)] text-[var(--text)]">
+                    <div className="flex size-10 items-center justify-center rounded-[12px] bg-[var(--surface)] text-[var(--text)] shadow-[0_1px_2px_rgba(15,23,42,0.06)]">
                       <ImageIcon className="size-5" />
                     </div>
                     <div className="flex flex-col gap-0.5">
@@ -337,13 +341,17 @@ export function CreatureInspector({
                 max={848}
                 step={16}
                 unit="px"
-                onChange={(next) => onUpdateReadmeField("customBannerWidth", next)}
+                onChange={(next) =>
+                  onUpdateReadmeField("customBannerWidth", next)
+                }
                 presetSlot={
                   <StudioSegmentedControl<string>
                     ariaLabel="Custom banner width presets"
                     size="sm"
                     value={
-                      [480, 640, 760, 848].includes(readmeConfig.customBannerWidth)
+                      [480, 640, 760, 848].includes(
+                        readmeConfig.customBannerWidth
+                      )
                         ? String(readmeConfig.customBannerWidth)
                         : "custom"
                     }
@@ -365,65 +373,71 @@ export function CreatureInspector({
             </div>
           ) : (
             /* BUILT-IN CREATURE CONTROLS */
-            <div className="flex flex-col gap-5">
+            <div className="flex flex-col gap-3.5">
               {/* Creature Picker */}
-              <div className="flex flex-col gap-3">
-                <span className="text-[13px] font-medium text-[var(--text)]">
-                  Creature
-                </span>
-                <div className="grid grid-cols-2 gap-2.5">
-                  {CREATURE_CATALOG.map((item) => {
-                    const selected = creatureConfig.creature === item.id;
-                    const thumbPath = getSpriteAssetPath(
-                      item.id === "jellyfish" ? "jellyfish" : "tulkun-side"
-                    );
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        aria-pressed={selected}
-                        onClick={() => onSelectCreature(item.id)}
-                        className={cn(
-                          "flex cursor-pointer flex-col gap-2.5 rounded-[12px] p-3 text-left transition-colors duration-150",
-                          selected
-                            ? "bg-[var(--surface-3)]"
-                            : "bg-[var(--surface-2)] hover:bg-[var(--surface-3)]"
-                        )}
-                      >
-                        <div className="flex h-14 items-center justify-center overflow-hidden rounded-[8px] bg-[#0D1117] px-2 py-1.5">
-                          <img
-                            src={thumbPath}
-                            alt={item.name}
-                            style={{ imageRendering: "pixelated" }}
-                            className="max-h-full w-auto object-contain"
-                          />
-                        </div>
-                        <div className="flex items-center justify-between gap-1.5">
-                          <span className="truncate text-[13px] font-semibold text-[var(--text)]">
-                            {item.name}
+              <div className="grid grid-cols-2 gap-2.5">
+                {CREATURE_CATALOG.map((item) => {
+                  const selected = creatureConfig.creature === item.id;
+                  const thumbPath = getSpriteAssetPath(
+                    item.id === "jellyfish" ? "jellyfish" : "tulkun-side"
+                  );
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => onSelectCreature(item.id)}
+                      className={cn(
+                        "flex cursor-pointer flex-col gap-2 rounded-[16px] border p-2.5 text-left transition-colors duration-150",
+                        selected
+                          ? "border-[var(--text)]/25 bg-[var(--surface-2)]"
+                          : "border-[var(--line)] bg-[var(--surface)] hover:bg-[var(--surface-2)]/60"
+                      )}
+                    >
+                      <div className="flex h-12 items-center justify-center overflow-hidden rounded-[10px] bg-[#0D1117] px-2 py-1">
+                        <img
+                          src={thumbPath}
+                          alt={item.name}
+                          style={{ imageRendering: "pixelated" }}
+                          className="max-h-full w-auto object-contain"
+                        />
+                      </div>
+                      <div className="flex items-center justify-between gap-1.5 px-0.5">
+                        <span className="truncate text-[12px] font-semibold text-[var(--text)]">
+                          {item.name}
+                        </span>
+                        {selected && (
+                          <span className="flex size-4 shrink-0 items-center justify-center rounded-full bg-[var(--ember)] text-white">
+                            <Check className="size-2.5 stroke-[3]" />
                           </span>
-                          {selected && (
-                            <span className="flex size-4 shrink-0 items-center justify-center rounded-full bg-[var(--ember)] text-[var(--on-primary)]">
-                              <Check className="size-2.5 stroke-[3]" />
-                            </span>
-                          )}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
 
+              {/* 1. Appearance & Backdrop */}
+              <StudioAccordionCard
+                title="Appearance & backdrop"
+                subtitle={`${isOriginalMode ? "Original" : "Languages"} · ${waterMode}`}
+                icon={<Palette />}
+                defaultOpen
+              >
                 <StudioField
                   label="Camera view"
                   helper={
                     meta.supportsViewSelection
                       ? undefined
-                      : "Pelagic side view applies to Pixel Jellyfish."
+                      : "Side view applies to Pixel Jellyfish."
                   }
                 >
                   <StudioSegmentedControl<CameraView>
                     ariaLabel="Camera view"
-                    value={meta.supportsViewSelection ? creatureConfig.view : "side"}
+                    size="sm"
+                    value={
+                      meta.supportsViewSelection ? creatureConfig.view : "side"
+                    }
                     onChange={onSelectView}
                     options={CAMERA_VIEWS.map((v) => ({
                       value: v.id,
@@ -432,10 +446,7 @@ export function CreatureInspector({
                     }))}
                   />
                 </StudioField>
-              </div>
 
-              {/* Colors */}
-              <div className="flex flex-col gap-3 rounded-[12px] bg-[var(--surface-2)] p-3.5">
                 <StudioField label="Creature colors">
                   <StudioSegmentedControl<"canonical" | "languages">
                     ariaLabel="Creature color mode"
@@ -446,8 +457,8 @@ export function CreatureInspector({
                       else onApplyAutoLanguageColors();
                     }}
                     options={[
-                      { value: "canonical", label: "Original colors" },
-                      { value: "languages", label: "Auto from languages" },
+                      { value: "canonical", label: "Original" },
+                      { value: "languages", label: "From languages" },
                     ]}
                   />
                 </StudioField>
@@ -468,15 +479,17 @@ export function CreatureInspector({
                   }
                   helper={
                     isOriginalMode
-                      ? "Switch to Auto to customize language colors."
-                      : "Click any chip to rename or pick a color."
+                      ? "Switch to From languages to edit colors."
+                      : "Click a chip to rename or pick a color."
                   }
                 >
-                  <div className="flex flex-col gap-2.5">
+                  <div className="flex flex-col gap-2">
                     <StudioSegmentedControl<`${LanguageCount}`>
                       ariaLabel="Language chip count"
                       size="sm"
-                      value={`${creatureConfig.languageCount}` as `${LanguageCount}`}
+                      value={
+                        `${creatureConfig.languageCount}` as `${LanguageCount}`
+                      }
                       onChange={(val) =>
                         onSetLanguageCount(Number(val) as LanguageCount)
                       }
@@ -491,7 +504,7 @@ export function CreatureInspector({
                         isOriginalMode ? (
                           <div
                             key={`${idx}-${lang.name}`}
-                            className="inline-flex min-h-[32px] items-center gap-1.5 rounded-[8px] bg-[var(--surface)] px-2.5 py-1 text-[12px] font-medium text-[var(--text)]"
+                            className="inline-flex min-h-[30px] items-center gap-1.5 rounded-[8px] border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 text-[12px] font-medium text-[var(--text)]"
                           >
                             <span
                               className="size-2.5 shrink-0 rounded-full"
@@ -517,11 +530,8 @@ export function CreatureInspector({
                     </div>
                   </div>
                 </StudioField>
-              </div>
 
-              {/* Water and background */}
-              <div className="flex flex-col gap-3 rounded-[12px] bg-[var(--surface-2)] p-3.5">
-                <StudioField label="Water">
+                <StudioField label="Water atmosphere">
                   <StudioSegmentedControl<WaterMode>
                     ariaLabel="Water atmosphere"
                     size="sm"
@@ -536,7 +546,7 @@ export function CreatureInspector({
                 </StudioField>
 
                 <StudioField label="Canvas background">
-                  <div className="flex flex-col gap-2.5">
+                  <div className="flex flex-col gap-2">
                     <StudioSegmentedControl<BackgroundMode>
                       ariaLabel="Canvas background"
                       size="sm"
@@ -549,20 +559,23 @@ export function CreatureInspector({
                     />
 
                     {creatureConfig.backgroundMode === "custom" && (
-                      <StudioField label="Background color">
-                        <StudioColorSwatch
-                          label="Background color"
-                          value={customBgHex}
-                          onChange={onUpdateCustomBg}
-                        />
-                      </StudioField>
+                      <StudioColorSwatch
+                        label="Background color"
+                        value={customBgHex}
+                        onChange={onUpdateCustomBg}
+                      />
                     )}
                   </div>
                 </StudioField>
-              </div>
+              </StudioAccordionCard>
 
-              {/* Evolution */}
-              <div className="flex flex-col gap-3 rounded-[12px] bg-[var(--surface-2)] p-3.5">
+              {/* 2. Evolution & Motion */}
+              <StudioAccordionCard
+                title="Evolution & motion"
+                subtitle={`Stage ${evolution.stage} · ${creatureConfig.animationSpeed.toFixed(1)}x speed`}
+                icon={<Activity />}
+                defaultOpen={false}
+              >
                 <StudioField label="Commit count source">
                   <StudioSegmentedControl<ContributionWindow>
                     ariaLabel="Commit count source"
@@ -573,7 +586,7 @@ export function CreatureInspector({
                       {
                         value: "annual",
                         label: snapshot
-                          ? `Current year (${snapshot.annualCommits.toLocaleString("en-US")})`
+                          ? `This year (${snapshot.annualCommits.toLocaleString("en-US")})`
                           : "Current year",
                         icon: <Calendar />,
                       },
@@ -591,7 +604,7 @@ export function CreatureInspector({
                 {creatureConfig.windowMode === "annual" ? (
                   <div
                     data-evolution-mode="annual"
-                    className="flex flex-col gap-2.5"
+                    className="flex flex-col gap-2"
                   >
                     <div
                       data-testid="evolution-stage-track"
@@ -616,10 +629,10 @@ export function CreatureInspector({
                                   : "bg-[var(--surface)] text-[var(--text-3)]"
                             )}
                           >
-                            <span className="studio-mono text-[11px] font-semibold">
+                            <span className="studio-mono text-[10px] font-semibold">
                               S{stageDef.stage}
                             </span>
-                            <span className="w-full truncate text-[11px] font-medium">
+                            <span className="w-full truncate text-[10px] font-medium">
                               {label}
                             </span>
                           </div>
@@ -629,29 +642,26 @@ export function CreatureInspector({
 
                     <p
                       data-testid="evolution-next-stage-text"
-                      className="text-[13px] leading-5 text-[var(--text-2)] tabular-nums"
+                      className="text-[12px] leading-4 text-[var(--text-2)] tabular-nums"
                     >
                       <span className="font-semibold text-[var(--ember)]">
                         {commitsText} commits.
                       </span>{" "}
                       {nextStageDef
-                        ? `${Math.max(0, nextStageDef.minCommits - commitsCount).toLocaleString("en-US")} more commits to reach the next stage.`
-                        : "Highest growth stage reached."}
+                        ? `${Math.max(0, nextStageDef.minCommits - commitsCount).toLocaleString("en-US")} more for next stage.`
+                        : "Highest stage reached."}
                     </p>
                   </div>
                 ) : (
                   <p
                     data-evolution-mode="all-time"
                     data-testid="evolution-all-time-text"
-                    className="text-[13px] leading-5 font-medium text-[var(--ember)] tabular-nums"
+                    className="text-[12px] leading-4 font-medium text-[var(--ember)] tabular-nums"
                   >
                     {commitsText} commits, all time.
                   </p>
                 )}
-              </div>
 
-              {/* Animation speed */}
-              <div className="rounded-[12px] bg-[var(--surface-2)] p-3.5">
                 <StudioSliderField
                   label="Swimming speed"
                   value={creatureConfig.animationSpeed}
@@ -687,10 +697,15 @@ export function CreatureInspector({
                     />
                   }
                 />
-              </div>
+              </StudioAccordionCard>
 
-              {/* Stats overlay */}
-              <div className="flex flex-col gap-3 rounded-[12px] bg-[var(--surface-2)] p-3.5">
+              {/* 3. Stats Overlay (HUD) */}
+              <StudioAccordionCard
+                title="Stats overlay (HUD)"
+                subtitle={creatureConfig.showHud ? "Enabled" : "Hidden"}
+                icon={<Sliders />}
+                defaultOpen={false}
+              >
                 <StudioSwitchRow
                   id="inspector-hud-toggle"
                   checked={creatureConfig.showHud}
@@ -700,15 +715,15 @@ export function CreatureInspector({
                       showHud: checked,
                     }))
                   }
-                  label="Stats overlay"
-                  description="Shows rank, commits and top languages along the bottom edge."
+                  label="Show stats overlay"
+                  description="Rank, commits and top languages along the bottom edge."
                   className="bg-[var(--surface)]"
                 />
 
                 {creatureConfig.showHud && (
-                  <div className="flex flex-col gap-3.5 pt-1">
+                  <div className="flex flex-col gap-3">
                     <div
-                      className="rounded-[8px] px-3 py-2.5"
+                      className="rounded-[10px] border border-[var(--line)] px-3 py-2"
                       style={{
                         backgroundColor:
                           creatureConfig.backgroundMode === "custom"
@@ -722,7 +737,7 @@ export function CreatureInspector({
                           color: currentHudColor,
                           fontFamily: hudSampleFontCss,
                           fontWeight: hudSampleWeight,
-                          fontSize: `${Math.min(16, Math.max(12, creatureConfig.hudFontSize))}px`,
+                          fontSize: `${Math.min(15, Math.max(12, creatureConfig.hudFontSize))}px`,
                         }}
                       >
                         STAGE {evolution.stage} {hudSampleTitle}
@@ -732,7 +747,7 @@ export function CreatureInspector({
                           color: currentHudColor,
                           fontFamily: hudSampleFontCss,
                           fontWeight: hudSampleWeight,
-                          fontSize: `${Math.max(11, Math.min(14, creatureConfig.hudFontSize - 1))}px`,
+                          fontSize: `${Math.max(11, Math.min(13, creatureConfig.hudFontSize - 1))}px`,
                           opacity: 0.9,
                         }}
                       >
@@ -774,7 +789,11 @@ export function CreatureInspector({
                             label: "Center",
                             icon: <AlignCenter />,
                           },
-                          { value: "right", label: "Right", icon: <AlignRight /> },
+                          {
+                            value: "right",
+                            label: "Right",
+                            icon: <AlignRight />,
+                          },
                         ]}
                       />
                     </StudioField>
@@ -853,13 +872,15 @@ export function CreatureInspector({
                     </StudioField>
                   </div>
                 )}
-              </div>
+              </StudioAccordionCard>
 
-              {/* Creature image export */}
-              <div className="flex flex-col gap-2.5 rounded-[12px] bg-[var(--surface-2)] p-3.5">
-                <span className="text-[13px] font-medium text-[var(--text)]">
-                  Creature image export
-                </span>
+              {/* 4. Export & Embed */}
+              <StudioAccordionCard
+                title="Export & embed"
+                subtitle="Download animated WebP, GIF, or copy tag"
+                icon={<Download />}
+                defaultOpen={false}
+              >
                 <div className="flex flex-col gap-2">
                   <StudioButton
                     variant="secondary"
@@ -888,10 +909,12 @@ export function CreatureInspector({
                     onClick={onCopyCreatureImage}
                   >
                     {creatureCopied ? <Check /> : <Copy />}
-                    <span>{creatureCopied ? "Copied image" : "Copy image"}</span>
+                    <span>
+                      {creatureCopied ? "Copied image tag" : "Copy <img> tag"}
+                    </span>
                   </StudioButton>
                 </div>
-              </div>
+              </StudioAccordionCard>
             </div>
           )}
         </>

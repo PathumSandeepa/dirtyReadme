@@ -30,7 +30,7 @@ export function StudioSwitchRow({
   return (
     <div
       className={cn(
-        "flex items-start justify-between gap-4 rounded-[8px] border-0 bg-[var(--surface-2)] px-3.5 py-3 transition-colors duration-150",
+        "flex items-start justify-between gap-4 rounded-[14px] border border-[var(--line)] bg-[var(--surface-2)] px-3.5 py-3 transition-colors duration-150",
         disabled && "opacity-55",
         className
       )}

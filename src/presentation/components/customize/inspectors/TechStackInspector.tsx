@@ -11,6 +11,7 @@ import {
   LayoutGrid,
   Plus,
   Search,
+  Sparkles,
   Trash2,
   Undo2,
   X,
@@ -25,13 +26,10 @@ import {
 } from "@/domain/profile/entities";
 import { buildShieldBadgeUrl } from "@/domain/profile/readmeService";
 import { Switch } from "@/components/ui/switch";
+import { StudioAccordionCard } from "../../../studio/ui/StudioAccordionCard";
 import { StudioButton } from "../../../studio/ui/StudioButton";
 import { StudioColorSwatch } from "../../../studio/ui/StudioColorSwatch";
-import {
-  StudioField,
-  StudioInput,
-  StudioSelect,
-} from "../../../studio/ui/StudioInput";
+import { StudioField, StudioInput } from "../../../studio/ui/StudioInput";
 
 interface TechStackInspectorProps {
   readmeConfig: ReadmeConfig;
@@ -93,35 +91,25 @@ export function TechStackInspector({
 
   const [newBadgeLabel, setNewBadgeLabel] = useState("");
   const [newBadgeLogo, setNewBadgeLogo] = useState("");
-  const [newBadgeColor, setNewBadgeColor] = useState("#58D6B0");
+  const [newBadgeColor, setNewBadgeColor] = useState("#0D9488");
   const [newBadgeError, setNewBadgeError] = useState<string | null>(null);
 
-  const activeCardId = readmeConfig.stackCards.some(
-    (c) => c.id === selectedCardId
-  )
-    ? selectedCardId
-    : (readmeConfig.stackCards[0]?.id ?? "");
+  const activeCardIdx = Math.max(
+    0,
+    readmeConfig.stackCards.findIndex((c) => c.id === selectedCardId)
+  );
+  const activeCard = readmeConfig.stackCards[activeCardIdx] ?? null;
+  const activeCardId = activeCard?.id ?? "";
 
   const badgeById = useMemo(
     () => new Map(readmeConfig.badges.map((b) => [b.id, b])),
     [readmeConfig.badges]
   );
 
-  const activeCardBadgeSet = useMemo(() => {
-    const activeCard = readmeConfig.stackCards.find(
-      (c) => c.id === activeCardId
-    );
-    return new Set(activeCard?.badgeIds ?? []);
-  }, [readmeConfig.stackCards, activeCardId]);
-
-  const categoryCounts = useMemo(() => {
-    const counts: Record<string, number> = { all: readmeConfig.badges.length };
-    for (const b of readmeConfig.badges) {
-      const cat = b.category ?? "skills";
-      counts[cat] = (counts[cat] ?? 0) + 1;
-    }
-    return counts;
-  }, [readmeConfig.badges]);
+  const activeCardBadgeSet = useMemo(
+    () => new Set(activeCard?.badgeIds ?? []),
+    [activeCard]
+  );
 
   const filteredBadges = useMemo(() => {
     const query = badgeSearch.trim().toLowerCase();
@@ -200,12 +188,14 @@ export function TechStackInspector({
     }
     const logoSlug = newBadgeLogo.trim().toLowerCase().replace(/\s+/g, "");
     if (logoSlug && !/^[a-z0-9-]+$/.test(logoSlug)) {
-      setNewBadgeError("Icon slug may use lowercase letters, numbers and hyphens only.");
+      setNewBadgeError(
+        "Icon slug may use lowercase letters, numbers and hyphens only."
+      );
       return;
     }
     const seq = customSeqRef.current++;
     onAddCustomBadgeToCard(activeCardId, {
-      id: `custom-${seq}`,
+      id: `custom-${seq}-${Date.now()}`,
       label,
       color: newBadgeColor.replace("#", ""),
       ...(logoSlug ? { logo: logoSlug, logoColor: "white" } : {}),
@@ -219,16 +209,22 @@ export function TechStackInspector({
   const customBadgePreview: ReadmeBadge = {
     id: "preview",
     label: newBadgeLabel.trim() || "Custom",
-    color: newBadgeColor.replace("#", "") || "58D6B0",
+    color: newBadgeColor.replace("#", "") || "0D9488",
     logo: newBadgeLogo.trim().toLowerCase().replace(/\s+/g, "") || undefined,
     logoColor: "white",
     enabled: true,
   };
 
+  const activeResolvedBadges = activeCard
+    ? activeCard.badgeIds
+        .map((id) => badgeById.get(id))
+        .filter((b): b is ReadmeBadge => Boolean(b))
+    : [];
+
   return (
-    <div className="flex flex-col gap-5">
-      {/* Actions row */}
-      <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-col gap-4">
+      {/* Group toolbar */}
+      <div className="flex flex-wrap items-center gap-1.5">
         <StudioButton
           variant="secondary"
           size="sm"
@@ -240,7 +236,7 @@ export function TechStackInspector({
           }}
         >
           <Plus />
-          <span>Add card</span>
+          <span>New group</span>
         </StudioButton>
 
         {readmeConfig.stackCards.length > 1 && (
@@ -250,7 +246,7 @@ export function TechStackInspector({
             onClick={onCombineStackCards}
           >
             <LayoutGrid />
-            <span>Combine all</span>
+            <span>Combine</span>
           </StudioButton>
         )}
 
@@ -261,96 +257,123 @@ export function TechStackInspector({
             onClick={onUndoCombineStackCards}
           >
             <Undo2 />
-            <span>
-              Undo combine ({readmeConfig.savedOrganizedCards.length})
-            </span>
+            <span>Restore ({readmeConfig.savedOrganizedCards.length})</span>
           </StudioButton>
         )}
       </div>
 
-      {/* Stack Cards List */}
-      <div className="flex flex-col gap-3">
-        {readmeConfig.stackCards.length === 0 ? (
-          <div className="flex flex-col items-center gap-3 rounded-[12px] bg-[var(--surface-2)] p-5 text-center">
-            <p className="text-[13px] text-[var(--text-2)]">
-              No tech stack groups yet.
-            </p>
-            <StudioButton
-              variant="secondary"
-              size="sm"
-              onClick={() => {
-                const newId = onAddStackCard("Tech stack");
-                onSelectCardId(newId);
-              }}
-            >
-              <Plus />
-              <span>Add group</span>
-            </StudioButton>
+      {/* Group selector pills */}
+      {readmeConfig.stackCards.length === 0 ? (
+        <div className="flex flex-col items-center gap-3 rounded-[16px] border border-dashed border-[var(--line-strong)] bg-[var(--surface-2)]/60 p-5 text-center">
+          <p className="text-[13px] text-[var(--text-2)]">
+            No tech stack groups yet.
+          </p>
+          <StudioButton
+            variant="primary"
+            size="sm"
+            onClick={() => {
+              const newId = onAddStackCard("Tech stack");
+              onSelectCardId(newId);
+            }}
+          >
+            <Plus />
+            <span>Create first group</span>
+          </StudioButton>
+        </div>
+      ) : (
+        <>
+          <div className="studio-no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5">
+            {readmeConfig.stackCards.map((card, idx) => {
+              const selected = card.id === activeCardId;
+              const isDropping = dropCardId === card.id;
+              return (
+                <button
+                  key={card.id}
+                  type="button"
+                  onClick={() => onSelectCardId(card.id)}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setDropCardId(card.id);
+                  }}
+                  onDragLeave={() => {
+                    if (dropCardId === card.id) setDropCardId(null);
+                  }}
+                  onDrop={(e) => handleDropOnCard(e, card.id)}
+                  className={cn(
+                    "inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[12px] font-medium transition-colors",
+                    selected
+                      ? "border-transparent bg-[var(--primary)] text-[var(--on-primary)]"
+                      : isDropping
+                        ? "border-[var(--ember)] bg-[var(--ember-soft)] text-[var(--text)]"
+                        : "border-[var(--line)] bg-[var(--surface-2)] text-[var(--text-2)] hover:text-[var(--text)]",
+                    card.visible === false && "opacity-55"
+                  )}
+                >
+                  <span className="max-w-[110px] truncate">
+                    {card.title.trim() || `Group ${idx + 1}`}
+                  </span>
+                  <span className="studio-mono text-[11px] opacity-75">
+                    {card.badgeIds.length}
+                  </span>
+                </button>
+              );
+            })}
           </div>
-        ) : (
-          readmeConfig.stackCards.map((card, cardIdx) => {
-          const isSelected = card.id === activeCardId;
-          const isDropping = dropCardId === card.id;
-          const isVisible = card.visible !== false;
-          const resolvedBadges = card.badgeIds
-            .map((id) => badgeById.get(id))
-            .filter((b): b is ReadmeBadge => Boolean(b));
 
-          return (
+          {/* Active Group Card */}
+          {activeCard && (
             <div
-              key={card.id}
-              onClick={() => onSelectCardId(card.id)}
               onDragOver={(e) => {
                 e.preventDefault();
-                setDropCardId(card.id);
+                setDropCardId(activeCard.id);
               }}
               onDragLeave={() => {
-                if (dropCardId === card.id) setDropCardId(null);
+                if (dropCardId === activeCard.id) setDropCardId(null);
               }}
-              onDrop={(e) => handleDropOnCard(e, card.id)}
+              onDrop={(e) => handleDropOnCard(e, activeCard.id)}
               className={cn(
-                "flex flex-col gap-3 rounded-[12px] p-3.5 transition-colors duration-150",
-                isDropping || isSelected
-                  ? "bg-[var(--surface-3)]"
-                  : "bg-[var(--surface-2)]",
-                !isVisible && "opacity-70"
+                "flex flex-col gap-3 rounded-[16px] border p-3.5 transition-colors",
+                dropCardId === activeCard.id
+                  ? "border-[var(--ember)] bg-[var(--ember-soft)]"
+                  : "border-[var(--line)] bg-[var(--surface-2)]/70"
               )}
             >
               <StudioField
-                label="Heading"
-                htmlFor={`stack-card-title-${card.id}`}
+                label="Group heading"
+                htmlFor={`stack-card-title-${activeCard.id}`}
                 trailing={
-                  <span className="studio-mono text-[12px] text-[var(--text-2)] tabular-nums">
-                    {resolvedBadges.length}
+                  <span className="studio-mono text-[11px] text-[var(--text-2)] tabular-nums">
+                    {activeResolvedBadges.length} badges
                   </span>
                 }
               >
                 <StudioInput
-                  id={`stack-card-title-${card.id}`}
-                  value={card.title}
-                  onFocus={() => onSelectCardId(card.id)}
-                  onChange={(e) => onRenameStackCard(card.id, e.target.value)}
-                  placeholder="Languages and frontend"
+                  id={`stack-card-title-${activeCard.id}`}
+                  value={activeCard.title}
+                  onChange={(e) =>
+                    onRenameStackCard(activeCard.id, e.target.value)
+                  }
+                  placeholder="Languages & Frontend"
                   className="bg-[var(--surface)]"
                 />
               </StudioField>
 
-              <div
-                className="flex flex-wrap items-center justify-between gap-2"
-                onClick={(e) => e.stopPropagation()}
-              >
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Switch
-                    id={`stack-visible-${card.id}`}
+                    id={`stack-visible-${activeCard.id}`}
                     size="sm"
-                    checked={isVisible}
+                    checked={activeCard.visible !== false}
                     onCheckedChange={(checked) =>
-                      onToggleStackCardVisibility(card.id, Boolean(checked))
+                      onToggleStackCardVisibility(
+                        activeCard.id,
+                        Boolean(checked)
+                      )
                     }
                   />
                   <label
-                    htmlFor={`stack-visible-${card.id}`}
-                    className="cursor-pointer text-[13px] font-medium text-[var(--text)]"
+                    htmlFor={`stack-visible-${activeCard.id}`}
+                    className="cursor-pointer text-[12px] font-medium text-[var(--text)]"
                   >
                     Show in README
                   </label>
@@ -360,51 +383,59 @@ export function TechStackInspector({
                   <StudioButton
                     variant="ghost"
                     size="icon"
-                    disabled={cardIdx === 0}
-                    onClick={() => onReorderStackCards(cardIdx, cardIdx - 1)}
+                    disabled={activeCardIdx === 0}
+                    onClick={() =>
+                      onReorderStackCards(activeCardIdx, activeCardIdx - 1)
+                    }
                     aria-label="Move card up"
                     title="Move up"
+                    className="size-7"
                   >
-                    <ArrowUp />
+                    <ArrowUp className="size-3.5" />
                   </StudioButton>
                   <StudioButton
                     variant="ghost"
                     size="icon"
-                    disabled={cardIdx === readmeConfig.stackCards.length - 1}
-                    onClick={() => onReorderStackCards(cardIdx, cardIdx + 1)}
+                    disabled={
+                      activeCardIdx === readmeConfig.stackCards.length - 1
+                    }
+                    onClick={() =>
+                      onReorderStackCards(activeCardIdx, activeCardIdx + 1)
+                    }
                     aria-label="Move card down"
                     title="Move down"
+                    className="size-7"
                   >
-                    <ArrowDown />
+                    <ArrowDown className="size-3.5" />
                   </StudioButton>
                   <StudioButton
                     variant="ghost"
                     size="icon"
-                    onClick={() => onDeleteStackCard(card.id)}
+                    onClick={() => onDeleteStackCard(activeCard.id)}
                     aria-label="Delete card"
-                    title="Delete card"
-                    className="hover:text-[var(--danger)]"
+                    title="Delete group"
+                    className="size-7 hover:text-[var(--danger)]"
                   >
-                    <Trash2 />
+                    <Trash2 className="size-3.5" />
                   </StudioButton>
                 </div>
               </div>
 
-              {resolvedBadges.length === 0 ? (
-                <p className="rounded-[8px] bg-[var(--surface)] py-3 text-center text-[12px] text-[var(--text-2)]">
-                  Drop badges here or choose skills below.
+              {activeResolvedBadges.length === 0 ? (
+                <p className="rounded-[12px] border border-dashed border-[var(--line)] bg-[var(--surface)] py-3 text-center text-[12px] text-[var(--text-2)]">
+                  Click skills below to add badges to this group.
                 </p>
               ) : (
                 <div className="flex flex-wrap gap-1.5">
-                  {resolvedBadges.map((badge, idx) => (
+                  {activeResolvedBadges.map((badge, idx) => (
                     <div
-                      key={`${card.id}-${badge.id}`}
+                      key={`${activeCard.id}-${badge.id}`}
                       draggable
                       onDragStart={(e) => {
                         e.stopPropagation();
                         const payload: DragPayload = {
                           badgeId: badge.id,
-                          fromCardId: card.id,
+                          fromCardId: activeCard.id,
                         };
                         setDragPayload(payload);
                         e.dataTransfer.setData(
@@ -420,68 +451,64 @@ export function TechStackInspector({
                         e.preventDefault();
                         e.stopPropagation();
                       }}
-                      onDrop={(e) => handleDropOnChip(e, card.id, badge.id)}
-                      className="inline-flex min-h-[30px] cursor-grab items-center gap-1 rounded-[8px] bg-[var(--surface)] px-2 py-1 text-[12px] font-medium text-[var(--text)] active:cursor-grabbing"
+                      onDrop={(e) =>
+                        handleDropOnChip(e, activeCard.id, badge.id)
+                      }
+                      className="inline-flex min-h-[28px] cursor-grab items-center gap-1 rounded-[9px] border border-[var(--line)] bg-[var(--surface)] px-2 py-1 text-[11px] font-medium text-[var(--text)] active:cursor-grabbing"
                     >
                       <GripVertical className="size-3 shrink-0 text-[var(--text-3)]" />
                       <span
                         className="size-2 shrink-0 rounded-full"
                         style={{ backgroundColor: `#${badge.color}` }}
                       />
-                      <span className="max-w-[110px] truncate">
+                      <span className="max-w-[96px] truncate">
                         {badge.label}
                       </span>
 
                       <button
                         type="button"
                         disabled={idx === 0}
-                        onClick={(e) => {
-                          e.stopPropagation();
+                        onClick={() =>
                           onMoveBadgeAcrossCards(
                             badge.id,
-                            card.id,
-                            card.id,
-                            resolvedBadges[idx - 1]?.id
-                          );
-                        }}
+                            activeCard.id,
+                            activeCard.id,
+                            activeResolvedBadges[idx - 1]?.id
+                          )
+                        }
                         aria-label={`Move ${badge.label} left`}
-                        title="Move left"
-                        className="flex size-5 cursor-pointer items-center justify-center rounded-[4px] text-[var(--text-2)] hover:bg-[var(--surface-2)] hover:text-[var(--text)] disabled:cursor-not-allowed disabled:opacity-30"
+                        className="flex size-4 cursor-pointer items-center justify-center rounded text-[var(--text-3)] hover:bg-[var(--surface-2)] hover:text-[var(--text)] disabled:opacity-30"
                       >
                         <ChevronLeft className="size-3" />
                       </button>
 
                       <button
                         type="button"
-                        disabled={idx === resolvedBadges.length - 1}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          const nextItem = resolvedBadges[idx + 1];
+                        disabled={idx === activeResolvedBadges.length - 1}
+                        onClick={() => {
+                          const nextItem = activeResolvedBadges[idx + 1];
                           if (nextItem) {
                             onMoveBadgeAcrossCards(
                               nextItem.id,
-                              card.id,
-                              card.id,
+                              activeCard.id,
+                              activeCard.id,
                               badge.id
                             );
                           }
                         }}
                         aria-label={`Move ${badge.label} right`}
-                        title="Move right"
-                        className="flex size-5 cursor-pointer items-center justify-center rounded-[4px] text-[var(--text-2)] hover:bg-[var(--surface-2)] hover:text-[var(--text)] disabled:cursor-not-allowed disabled:opacity-30"
+                        className="flex size-4 cursor-pointer items-center justify-center rounded text-[var(--text-3)] hover:bg-[var(--surface-2)] hover:text-[var(--text)] disabled:opacity-30"
                       >
                         <ChevronRight className="size-3" />
                       </button>
 
                       <button
                         type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onRemoveBadgeFromCard(card.id, badge.id);
-                        }}
+                        onClick={() =>
+                          onRemoveBadgeFromCard(activeCard.id, badge.id)
+                        }
                         aria-label={`Remove ${badge.label}`}
-                        title="Remove badge"
-                        className="flex size-5 cursor-pointer items-center justify-center rounded-[4px] text-[var(--text-2)] hover:bg-[var(--surface-2)] hover:text-[var(--danger)]"
+                        className="flex size-4 cursor-pointer items-center justify-center rounded text-[var(--text-3)] hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
                       >
                         <X className="size-3" />
                       </button>
@@ -490,92 +517,63 @@ export function TechStackInspector({
                 </div>
               )}
             </div>
-          );
-        })
-        )}
-      </div>
+          )}
 
-      {/* Two-Column Skills Library */}
-      <div className="flex flex-col gap-3 rounded-[12px] bg-[var(--surface-2)] p-3.5">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-[14px] font-semibold text-[var(--text)]">
-            Skills library
-          </span>
-          <span className="studio-mono text-[12px] text-[var(--text-2)] tabular-nums">
-            {readmeConfig.badges.length} skills
-          </span>
-        </div>
-
-        <StudioField label="Adding to" htmlFor="adding-to-card-select">
-          <StudioSelect
-            id="adding-to-card-select"
-            value={activeCardId}
-            onChange={(e) => onSelectCardId(e.target.value)}
-            className="bg-[var(--surface)]"
-          >
-            {readmeConfig.stackCards.map((c, idx) => (
-              <option key={c.id} value={c.id}>
-                {c.title.trim() || `Card ${idx + 1}`}
-              </option>
-            ))}
-          </StudioSelect>
-        </StudioField>
-
-        <div className="grid grid-cols-[112px_1fr] gap-2">
-          {/* Categories Left */}
-          <div className="flex max-h-60 flex-col gap-0.5 overflow-y-auto rounded-[8px] bg-[var(--surface)] p-1.5">
-            <button
-              type="button"
-              onClick={() => setBadgeCategory("all")}
-              className={cn(
-                "flex cursor-pointer items-center justify-between gap-1 rounded-[6px] px-2 py-1.5 text-left text-[12px] font-medium transition-colors duration-150",
-                badgeCategory === "all"
-                  ? "bg-[var(--surface-3)] text-[var(--text)]"
-                  : "text-[var(--text-2)] hover:text-[var(--text)]"
-              )}
-            >
-              <span>All</span>
-              <span className="studio-mono text-[11px] tabular-nums opacity-80">
-                {categoryCounts.all ?? 0}
+          {/* Skills Library */}
+          <div className="flex flex-col gap-2.5 rounded-[16px] border border-[var(--line)] bg-[var(--surface-2)]/70 p-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[13px] font-semibold text-[var(--text)]">
+                Skills library
               </span>
-            </button>
+              <span className="studio-mono text-[11px] text-[var(--text-2)] tabular-nums">
+                {readmeConfig.badges.length} skills
+              </span>
+            </div>
 
-            {TECH_CATEGORIES_ORDER.map((cat) => (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => setBadgeCategory(cat)}
-                className={cn(
-                  "flex cursor-pointer items-center justify-between gap-1 rounded-[6px] px-2 py-1.5 text-left text-[12px] font-medium transition-colors duration-150",
-                  badgeCategory === cat
-                    ? "bg-[var(--surface-3)] text-[var(--text)]"
-                    : "text-[var(--text-2)] hover:text-[var(--text)]"
-                )}
-              >
-                <span className="truncate">{TECH_CATEGORY_LABELS[cat]}</span>
-                <span className="studio-mono text-[11px] tabular-nums opacity-80">
-                  {categoryCounts[cat] ?? 0}
-                </span>
-              </button>
-            ))}
-          </div>
-
-          {/* Search + Chips Right */}
-          <div className="flex min-w-0 flex-col gap-2">
             <div className="relative">
-              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-[var(--text-2)]" />
+              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-[var(--text-3)]" />
               <StudioInput
                 aria-label="Search skills"
                 value={badgeSearch}
                 onChange={(e) => setBadgeSearch(e.target.value)}
-                placeholder="Search skills"
+                placeholder="Search skills..."
                 className="h-8 bg-[var(--surface)] pl-8 text-[12px] sm:h-8"
               />
             </div>
 
-            <div className="flex max-h-52 flex-wrap content-start gap-1.5 overflow-y-auto rounded-[8px] bg-[var(--surface)] p-2">
+            <div className="studio-no-scrollbar flex gap-1 overflow-x-auto pb-0.5">
+              <button
+                type="button"
+                onClick={() => setBadgeCategory("all")}
+                className={cn(
+                  "shrink-0 cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-medium",
+                  badgeCategory === "all"
+                    ? "bg-[var(--primary)] text-[var(--on-primary)]"
+                    : "bg-[var(--surface)] text-[var(--text-2)] hover:text-[var(--text)]"
+                )}
+              >
+                All
+              </button>
+              {TECH_CATEGORIES_ORDER.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setBadgeCategory(cat)}
+                  className={cn(
+                    "shrink-0 cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-medium whitespace-nowrap",
+                    badgeCategory === cat
+                      ? "bg-[var(--primary)] text-[var(--on-primary)]"
+                      : "bg-[var(--surface)] text-[var(--text-2)] hover:text-[var(--text)]"
+                  )}
+                >
+                  {TECH_CATEGORY_LABELS[cat]}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex max-h-52 flex-wrap content-start gap-1.5 overflow-y-auto rounded-[12px] border border-[var(--line)] bg-[var(--surface)] p-2.5">
               {filteredBadges.length === 0 ? (
-                <p className="w-full py-5 text-center text-[12px] text-[var(--text-2)]">
+                <p className="w-full py-4 text-center text-[12px] text-[var(--text-2)]">
                   No skills matched.
                 </p>
               ) : (
@@ -610,10 +608,10 @@ export function TechStackInspector({
                         }
                       }}
                       className={cn(
-                        "inline-flex cursor-pointer items-center gap-1 rounded-[6px] px-2 py-1 text-[12px] font-medium transition-colors duration-150",
+                        "inline-flex cursor-pointer items-center gap-1 rounded-[8px] border px-2 py-1 text-[11px] font-medium transition-colors",
                         inActiveCard
-                          ? "bg-[var(--surface-3)] text-[var(--text)]"
-                          : "bg-[var(--surface-2)] text-[var(--text-2)] hover:text-[var(--text)]"
+                          ? "border-[var(--tide)]/40 bg-[var(--tide-soft)] text-[var(--text)]"
+                          : "border-[var(--line)] bg-[var(--surface-2)]/75 text-[var(--text-2)] hover:text-[var(--text)]"
                       )}
                     >
                       {inActiveCard ? (
@@ -628,72 +626,74 @@ export function TechStackInspector({
               )}
             </div>
           </div>
-        </div>
-      </div>
 
-      {/* Custom Badge Form */}
-      <form
-        onSubmit={handleAddCustomBadge}
-        className="flex flex-col gap-3 rounded-[12px] bg-[var(--surface-2)] p-3.5"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-[14px] font-semibold text-[var(--text)]">
-            Custom badge
-          </span>
-          <img
-            src={buildShieldBadgeUrl(customBadgePreview)}
-            alt={customBadgePreview.label}
-            className="h-5 w-auto"
-          />
-        </div>
+          {/* Custom Badge Accordion */}
+          <StudioAccordionCard
+            title="Create custom badge"
+            subtitle="Any label, simple-icons slug, and hex color"
+            icon={<Sparkles />}
+            defaultOpen={false}
+          >
+            <form onSubmit={handleAddCustomBadge} className="flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[12px] font-medium text-[var(--text-2)]">
+                  Preview
+                </span>
+                <img
+                  src={buildShieldBadgeUrl(customBadgePreview)}
+                  alt={customBadgePreview.label}
+                  className="h-5 w-auto"
+                />
+              </div>
 
-        <StudioField
-          label="Name"
-          htmlFor="custom-badge-name"
-          error={newBadgeError}
-        >
-          <StudioInput
-            id="custom-badge-name"
-            value={newBadgeLabel}
-            invalid={Boolean(newBadgeError)}
-            onChange={(e) => {
-              setNewBadgeLabel(e.target.value);
-              if (newBadgeError) setNewBadgeError(null);
-            }}
-            placeholder="Zig"
-            className="bg-[var(--surface)]"
-          />
-        </StudioField>
+              <StudioField
+                label="Name"
+                htmlFor="custom-badge-name"
+                error={newBadgeError}
+              >
+                <StudioInput
+                  id="custom-badge-name"
+                  value={newBadgeLabel}
+                  invalid={Boolean(newBadgeError)}
+                  onChange={(e) => {
+                    setNewBadgeLabel(e.target.value);
+                    if (newBadgeError) setNewBadgeError(null);
+                  }}
+                  placeholder="Zig"
+                  className="bg-[var(--surface)]"
+                />
+              </StudioField>
 
-        <StudioField
-          label="Icon slug"
-          htmlFor="custom-badge-slug"
-          helper="Optional simple-icons slug."
-        >
-          <StudioInput
-            id="custom-badge-slug"
-            monospace
-            value={newBadgeLogo}
-            onChange={(e) => setNewBadgeLogo(e.target.value)}
-            placeholder="zig"
-            className="bg-[var(--surface)]"
-          />
-        </StudioField>
+              <StudioField
+                label="Icon slug"
+                htmlFor="custom-badge-slug"
+                helper="Optional simple-icons slug."
+              >
+                <StudioInput
+                  id="custom-badge-slug"
+                  monospace
+                  value={newBadgeLogo}
+                  onChange={(e) => setNewBadgeLogo(e.target.value)}
+                  placeholder="zig"
+                  className="bg-[var(--surface)]"
+                />
+              </StudioField>
 
-        <StudioField label="Color">
-          <div className="flex items-center justify-between gap-2">
-            <StudioColorSwatch
-              label="Badge color"
-              value={newBadgeColor}
-              onChange={setNewBadgeColor}
-              hideInput
-            />
-            <StudioButton type="submit" variant="primary" size="sm">
-              Add badge
-            </StudioButton>
-          </div>
-        </StudioField>
-      </form>
+              <div className="flex items-center justify-between gap-2 pt-1">
+                <StudioColorSwatch
+                  label="Badge color"
+                  value={newBadgeColor}
+                  onChange={setNewBadgeColor}
+                  hideInput
+                />
+                <StudioButton type="submit" variant="primary" size="sm">
+                  Add badge
+                </StudioButton>
+              </div>
+            </form>
+          </StudioAccordionCard>
+        </>
+      )}
     </div>
   );
 }

@@ -29,11 +29,11 @@ export function StudioDialog({
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Backdrop className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] transition-opacity duration-150 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0" />
+        <DialogPrimitive.Backdrop className="fixed inset-0 z-50 bg-black/40 backdrop-blur-[3px] transition-opacity duration-150 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0" />
         <DialogPrimitive.Popup
           data-app="studio"
           className={cn(
-            "fixed top-1/2 left-1/2 z-50 flex max-h-[90vh] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-[16px] border-0 bg-[var(--surface)] text-[var(--text)] shadow-[var(--shadow-float)] outline-none",
+            "fixed top-1/2 left-1/2 z-50 flex max-h-[90vh] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-[24px] border border-[var(--line)] bg-[var(--surface)] text-[var(--text)] shadow-[var(--shadow-float)] outline-none",
             maxWidthClass
           )}
         >
@@ -136,6 +136,7 @@ interface StudioDrawerProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
+  side?: "left" | "right";
   children: React.ReactNode;
 }
 
@@ -144,17 +145,24 @@ export function StudioDrawer({
   open,
   onOpenChange,
   title,
+  side = "right",
   children,
 }: StudioDrawerProps) {
+  const isLeft = side === "left";
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Backdrop className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] transition-opacity duration-150" />
+        <DialogPrimitive.Backdrop className="fixed inset-0 z-50 bg-black/40 backdrop-blur-[3px] transition-opacity duration-150" />
         <DialogPrimitive.Popup
           data-app="studio"
-          className="fixed inset-y-0 right-0 z-50 flex h-full w-full max-w-[94vw] flex-col rounded-l-[16px] border-0 bg-[var(--bg)] text-[var(--text)] shadow-[var(--shadow-float)] outline-none sm:max-w-2xl"
+          className={cn(
+            "fixed inset-y-0 z-50 flex h-full w-full max-w-[92vw] flex-col border-[var(--line)] bg-[var(--bg)] text-[var(--text)] shadow-[var(--shadow-float)] outline-none sm:max-w-[400px]",
+            isLeft
+              ? "left-0 rounded-r-[24px] border-r"
+              : "right-0 rounded-l-[24px] border-l"
+          )}
         >
-          <div className="flex h-14 shrink-0 items-center justify-between gap-3 bg-[var(--surface)] px-5">
+          <div className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[var(--line)] bg-[var(--surface)] px-5">
             <DialogPrimitive.Title className="text-[16px] font-semibold tracking-[-0.02em] text-[var(--text)]">
               {title}
             </DialogPrimitive.Title>
@@ -170,7 +178,7 @@ export function StudioDrawer({
               <X />
             </DialogPrimitive.Close>
           </div>
-          <div className="flex-1 overflow-y-auto p-4">{children}</div>
+          <div className="min-h-0 flex-1 overflow-y-auto p-4">{children}</div>
         </DialogPrimitive.Popup>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>
@@ -186,7 +194,7 @@ interface StudioBottomSheetProps {
   footer?: React.ReactNode;
 }
 
-/** Mobile and tablet bottom sheet inspector shown below 1200px viewport width. */
+/** Mobile bottom sheet inspector shown on small viewports. */
 export function StudioBottomSheet({
   open,
   onOpenChange,
@@ -198,10 +206,10 @@ export function StudioBottomSheet({
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Backdrop className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] transition-opacity duration-150 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0" />
+        <DialogPrimitive.Backdrop className="fixed inset-0 z-50 bg-black/40 backdrop-blur-[3px] transition-opacity duration-150 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0" />
         <DialogPrimitive.Popup
           data-app="studio"
-          className="fixed inset-x-0 bottom-0 z-50 flex max-h-[84vh] flex-col overflow-hidden rounded-t-[16px] border-0 bg-[var(--surface)] text-[var(--text)] shadow-[var(--shadow-float)] outline-none"
+          className="fixed inset-x-0 bottom-0 z-50 flex max-h-[86vh] flex-col overflow-hidden rounded-t-[24px] border-t border-[var(--line)] bg-[var(--surface)] text-[var(--text)] shadow-[var(--shadow-float)] outline-none"
         >
           <div className="flex justify-center pt-2.5 pb-1">
             <span

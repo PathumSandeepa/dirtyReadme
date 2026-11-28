@@ -35,6 +35,7 @@ interface UsernameEntryScreenProps {
     rawInput: string,
     preloadedSnapshot?: GitHubProfileSnapshot | null
   ) => Promise<void>;
+  onStartBlank?: () => void;
 }
 
 const RECENT_USERNAMES_KEY = "dirtyreadme_recent_usernames_v1";
@@ -93,6 +94,7 @@ export function UsernameEntryScreen({
   onClearError,
   onBack,
   onNext,
+  onStartBlank,
 }: UsernameEntryScreenProps) {
   const [inputValue, setInputValue] = useState(
     initialInput === "your-username" ? "" : initialInput
@@ -262,7 +264,7 @@ export function UsernameEntryScreen({
 
             <form
               onSubmit={handleSubmit}
-              className="flex flex-col gap-5 rounded-[14px] bg-[var(--surface)] p-6 sm:p-8"
+              className="flex flex-col gap-5 rounded-[24px] border border-[var(--line)] bg-[var(--surface)] p-6 shadow-[var(--shadow-card)] sm:p-8"
             >
               <StudioField
                 label="GitHub username or profile URL"
@@ -329,7 +331,7 @@ export function UsernameEntryScreen({
                 </div>
               )}
 
-              <div className="flex items-center justify-between gap-3 pt-1">
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                 <StudioButton
                   type="button"
                   variant="ghost"
@@ -340,25 +342,40 @@ export function UsernameEntryScreen({
                   <span>Back</span>
                 </StudioButton>
 
-                {isEmpty && !loading ? (
-                  <Tooltip>
-                    <TooltipTrigger
-                      render={
-                        <span tabIndex={0} className="inline-flex">
-                          {continueBtn}
-                        </span>
-                      }
-                    />
-                    <TooltipContent
-                      data-app="studio"
-                      className="border-0 bg-[var(--text)] text-[var(--bg)] shadow-[var(--shadow-float)]"
+                <div className="flex flex-wrap items-center gap-2">
+                  {onStartBlank && (
+                    <StudioButton
+                      type="button"
+                      variant="secondary"
+                      size="lg"
+                      pill
+                      onClick={onStartBlank}
+                      disabled={loading}
                     >
-                      Enter a GitHub username or profile URL to continue.
-                    </TooltipContent>
-                  </Tooltip>
-                ) : (
-                  continueBtn
-                )}
+                      <span>Start blank</span>
+                    </StudioButton>
+                  )}
+
+                  {isEmpty && !loading ? (
+                    <Tooltip>
+                      <TooltipTrigger
+                        render={
+                          <span tabIndex={0} className="inline-flex">
+                            {continueBtn}
+                          </span>
+                        }
+                      />
+                      <TooltipContent
+                        data-app="studio"
+                        className="border-0 bg-[var(--text)] text-[var(--bg)] shadow-[var(--shadow-float)]"
+                      >
+                        Enter a GitHub username or profile URL to continue.
+                      </TooltipContent>
+                    </Tooltip>
+                  ) : (
+                    continueBtn
+                  )}
+                </div>
               </div>
             </form>
 
@@ -373,11 +390,11 @@ export function UsernameEntryScreen({
 
           {/* Right Panel (54%): Wallpaper + Floating Glass Profile Card */}
           <div className="min-w-0">
-            <div className="studio-wallpaper flex items-center justify-center rounded-[20px] p-4 sm:p-7 min-[900px]:p-10">
+            <div className="studio-wallpaper flex items-center justify-center rounded-[28px] border border-[var(--line)] p-4 sm:p-7 min-[900px]:p-10">
               <div
                 aria-live="polite"
                 data-testid="connect-preview-card"
-                className="flex w-full min-w-0 flex-col gap-6 overflow-hidden rounded-[16px] bg-[var(--surface)]/80 p-5 shadow-[var(--shadow-float)] backdrop-blur-xl transition-all duration-150 sm:p-7"
+                className="flex w-full min-w-0 flex-col gap-6 overflow-hidden rounded-[22px] border border-[var(--line)] bg-[var(--surface)]/92 p-5 shadow-[var(--shadow-float)] backdrop-blur-xl transition-all duration-150 sm:p-7"
               >
                 {(previewState.status === "loading" || loading) && (
                   <div

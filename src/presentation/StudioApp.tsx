@@ -168,12 +168,8 @@ export function StudioApp() {
           currentStep={currentStep}
           onGoHome={() => navigateTo("showcase")}
           onNavigateStep={handleNavigateStep}
-          showActionBar={screen === "customize"}
           showFooter={screen !== "customize"}
-          backLabel="Back"
-          nextLabel="Continue to publish"
-          onBack={() => navigateTo("repo-guide")}
-          onNext={() => navigateTo("publish")}
+          onPublish={() => navigateTo("publish")}
         >
           <div key={screen} className="studio-step-enter">
             {screen === "username" && (
@@ -185,6 +181,10 @@ export function StudioApp() {
                 onClearError={controller.clearSyncError}
                 onBack={() => navigateTo("showcase")}
                 onNext={handleUsernameNext}
+                onStartBlank={() => {
+                  controller.startFromScratch();
+                  navigateTo("customize", "header");
+                }}
               />
             )}
 
@@ -196,6 +196,10 @@ export function StudioApp() {
                 )}
                 onBack={() => navigateTo("username")}
                 onNext={() => navigateTo("customize", "header")}
+                onStartBlank={() => {
+                  controller.startFromScratch();
+                  navigateTo("customize", "header");
+                }}
               />
             )}
 
@@ -255,6 +259,11 @@ export function StudioApp() {
                 onUndo={controller.undoDraft}
                 onRedo={controller.redoDraft}
                 onClearAll={controller.clearAllContent}
+                onStartFromScratch={controller.startFromScratch}
+                onRestoreStarter={controller.restoreStarterReadme}
+                onReorderSections={controller.reorderReadmeSections}
+                onAddSection={controller.addSectionToCanvas}
+                onToggleSectionVisibility={controller.toggleSectionVisibility}
                 onShowUndoToast={controller.showUndoToast}
                 onDismissUndoToast={controller.dismissUndoToast}
               />

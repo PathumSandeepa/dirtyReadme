@@ -137,7 +137,7 @@ function NumberedPublishCard({
   children,
 }: NumberedPublishCardProps) {
   return (
-    <section className="flex flex-col gap-5 rounded-[12px] bg-[var(--surface)] p-6 sm:p-8">
+    <section className="flex flex-col gap-5 rounded-[24px] border border-[var(--line)] bg-[var(--surface)] p-6 shadow-[var(--shadow-card)] sm:p-8">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex items-start gap-4">
           <span className="flex size-10 shrink-0 items-center justify-center rounded-[10px] bg-[var(--surface-2)] text-[18px] font-semibold text-[var(--text)] tabular-nums">
@@ -167,7 +167,7 @@ export function TokenPublishScreen({
   readmeMarkdown,
   customImages = [],
   imageUrlMap,
-  isDark = true,
+  isDark = false,
   includeShareCard,
   defaultBranch,
   initialProfileRepoExists,
@@ -1479,7 +1479,7 @@ export function TokenPublishScreen({
             </NumberedPublishCard>
 
             {/* Secondary: Prefer to do it yourself */}
-            <section className="flex flex-col gap-5 rounded-[12px] bg-[var(--surface)] p-6 sm:p-8">
+            <section className="flex flex-col gap-5 rounded-[24px] border border-[var(--line)] bg-[var(--surface)] p-6 shadow-[var(--shadow-card)] sm:p-8">
               <div className="flex flex-col gap-1">
                 <h2 className="text-[18px] leading-6 font-semibold tracking-[-0.02em] text-[var(--text)]">
                   Prefer to do it yourself
@@ -1562,8 +1562,8 @@ export function TokenPublishScreen({
           </div>
 
           {/* Right Sticky Summary Column */}
-          <aside className="flex flex-col gap-6 lg:sticky lg:top-[116px] lg:self-start">
-            <section className="flex flex-col gap-5 rounded-[12px] bg-[var(--surface)] p-6">
+          <aside className="flex flex-col gap-5 lg:sticky lg:top-[88px] lg:self-start">
+            <section className="flex flex-col gap-5 rounded-[24px] border border-[var(--line)] bg-[var(--surface)] p-6 shadow-[var(--shadow-card)]">
               <div className="flex flex-col gap-1">
                 <h2 className="text-[16px] leading-6 font-semibold tracking-[-0.015em] text-[var(--text)]">
                   Publish summary
@@ -1638,7 +1638,7 @@ export function TokenPublishScreen({
               )}
             </section>
 
-            <section className="flex flex-col gap-3 rounded-[12px] bg-[var(--surface)] p-6">
+            <section className="flex flex-col gap-3 rounded-[24px] border border-[var(--line)] bg-[var(--surface)] p-6 shadow-[var(--shadow-card)]">
               <div className="flex items-center gap-2 text-[14px] font-semibold text-[var(--text)]">
                 <ShieldCheck className="size-4 shrink-0 text-[var(--tide)]" />
                 <span>In memory only</span>
@@ -1661,7 +1661,7 @@ export function TokenPublishScreen({
               </a>
             </section>
 
-            <section className="flex flex-col gap-4 rounded-[12px] bg-[var(--surface)] p-6">
+            <section className="flex flex-col gap-4 rounded-[24px] border border-[var(--line)] bg-[var(--surface)] p-6 shadow-[var(--shadow-card)]">
               <h3 className="text-[15px] font-semibold text-[var(--text)]">
                 What happens next
               </h3>

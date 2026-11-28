@@ -1,7 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CheckCircle2, Layers, Sliders, Undo2, X } from "lucide-react";
+import {
+  CheckCircle2,
+  Eye,
+  Layers,
+  Plus,
+  SlidersHorizontal,
+  Undo2,
+  X,
+} from "lucide-react";
 import type { UndoToastState } from "@/application/useDraftHistory";
 import type {
   BackgroundMode,
@@ -16,17 +24,23 @@ import {
   type CustomImageMemoryAsset,
   type ReadmeBadge,
   type ReadmeConfig,
+  type ReadmeSectionId,
   type ReadmeTemplateId,
 } from "@/domain/profile/entities";
 import type { GitHubProfileSnapshot } from "@/infrastructure/github/githubClient";
 import { copyToClipboard } from "@/infrastructure/browser/downloadAdapter";
 import { StudioButton } from "../studio/ui/StudioButton";
-import { StudioBottomSheet } from "../studio/ui/StudioDialog";
-import { ImageStudioDialog } from "./ImageStudioDialog";
 import {
-  FormatPanel,
+  StudioBottomSheet,
+  StudioDrawer,
+} from "../studio/ui/StudioDialog";
+import type { ReadmeZoomMode } from "../studio/ui/ScaledReadmeViewport";
+import { ImageStudioDialog } from "./ImageStudioDialog";
+import { EditorLeftRail, type LeftRailTab } from "./customize/EditorLeftRail";
+import {
   type FormatPanelState,
   type TableRowSize,
+  FormatPanel,
 } from "./customize/FormatPanel";
 import {
   getNextPartId,
@@ -35,6 +49,7 @@ import {
   type RightSidebarTab,
 } from "./customize/InspectorPanel";
 import {
+  type CanvasViewMode,
   LiveProfileCanvas,
   type LiveProfileCanvasHandle,
 } from "./customize/LiveProfileCanvas";
@@ -43,6 +58,7 @@ import {
   LeftSidebarContent,
   ReadmeMapSidebar,
 } from "./customize/ReadmeMapSidebar";
+import type { CanvasWidthMode } from "./customize/ViewOptionsPopover";
 import type { CustomizePartId } from "./customize/customizeTypes";
 import { AboutInspector } from "./customize/inspectors/AboutInspector";
 import { CreatureInspector } from "./customize/inspectors/CreatureInspector";
@@ -50,8 +66,9 @@ import { HeaderInspector } from "./customize/inspectors/HeaderInspector";
 import { LinksInspector } from "./customize/inspectors/LinksInspector";
 import { TechStackInspector } from "./customize/inspectors/TechStackInspector";
 
-const LEFT_COLLAPSED_KEY = "dirtyreadme-left-collapsed-v1";
+const LEFT_OPEN_KEY = "dirtyreadme-left-open-v2";
 const RIGHT_COLLAPSED_KEY = "dirtyreadme-right-collapsed-v1";
+const GH_PREVIEW_THEME_KEY = "dirtyreadme-gh-preview-theme-v1";
 
 const DEFAULT_FORMAT_STATE: FormatPanelState = {
   hasEditor: false,
@@ -145,6 +162,14 @@ interface CustomizeWorkspaceProps {
   onUndo: () => void;
   onRedo: () => void;
   onClearAll: () => void;
+  onStartFromScratch: () => void;
+  onRestoreStarter: () => void;
+  onReorderSections: (fromIdx: number, toIdx: number) => void;
+  onAddSection: (sectionId: ReadmeSectionId) => void;
+  onToggleSectionVisibility: (
+    sectionId: ReadmeSectionId,
+    visible: boolean
+  ) => void;
   onShowUndoToast: (message: string) => void;
   onDismissUndoToast: () => void;
 }
@@ -199,20 +224,42 @@ export function CustomizeWorkspace({
   undoToast,
   onUndo,
   onRedo,
-  onClearAll,
+  onStartFromScratch,
+  onRestoreStarter,
+  onReorderSections,
+  onAddSection,
+  onToggleSectionVisibility,
   onShowUndoToast,
   onDismissUndoToast,
 }: CustomizeWorkspaceProps) {
   const canvasRef = useRef<LiveProfileCanvasHandle | null>(null);
-  const [leftCollapsed, setLeftCollapsed] = useState(false);
+
+  const [leftTab, setLeftTab] = useState<LeftRailTab>("sections");
+  const [leftOpen, setLeftOpen] = useState(true);
   const [rightCollapsed, setRightCollapsed] = useState(false);
   const [rightTab, setRightTab] = useState<RightSidebarTab>("part");
-  const [githubTheme, setGithubTheme] = useState<"light" | "dark">("dark");
+
+  // Canvas state controlled from Left Rail / View panel (zero tools above canvas!)
+  const [githubTheme, setGithubTheme] = useState<"light" | "dark">("light");
+  const [viewMode, setViewMode] = useState<CanvasViewMode>("visual");
+  const [zoomMode, setZoomMode] = useState<ReadmeZoomMode>("fit");
+  const [zoomPct, setZoomPct] = useState(100);
+  const [widthMode, setWidthMode] = useState<CanvasWidthMode>("github-848");
+  const [showSidebar, setShowSidebar] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [copiedTop, setCopiedTop] = useState(false);
+
   const [selectedStackCardId, setSelectedStackCardId] = useState<string>(
     readmeConfig.stackCards[0]?.id ?? ""
   );
+
+  // Tablet drawers (< 1280px, >= 768px) & Mobile bottom sheets (< 768px)
   const [leftDrawerOpen, setLeftDrawerOpen] = useState(false);
   const [rightDrawerOpen, setRightDrawerOpen] = useState(false);
+  const [mobileSheet, setMobileSheet] = useState<
+    "sections" | "blocks" | "edit" | "view" | null
+  >(null);
+
   const [formatState, setFormatState] =
     useState<FormatPanelState>(DEFAULT_FORMAT_STATE);
   const [exportBusy, setExportBusy] = useState({ webp: false, gif: false });
@@ -223,25 +270,48 @@ export function CustomizeWorkspace({
     "input"
   );
 
-  // Restore sidebar collapse preferences from localStorage
+  // Restore user preferences from localStorage (Light preview default!)
   useEffect(() => {
     try {
-      if (window.localStorage.getItem(LEFT_COLLAPSED_KEY) === "true") {
-        queueMicrotask(() => setLeftCollapsed(true));
+      const savedLeft = window.localStorage.getItem(LEFT_OPEN_KEY);
+      if (savedLeft === "false") {
+        queueMicrotask(() => setLeftOpen(false));
       }
       if (window.localStorage.getItem(RIGHT_COLLAPSED_KEY) === "true") {
         queueMicrotask(() => setRightCollapsed(true));
+      }
+      const savedGh = window.localStorage.getItem(GH_PREVIEW_THEME_KEY);
+      if (savedGh === "dark" || savedGh === "light") {
+        queueMicrotask(() => setGithubTheme(savedGh));
       }
     } catch {
       // Ignore storage errors
     }
   }, []);
 
-  const toggleLeftCollapsed = useCallback(() => {
-    setLeftCollapsed((prev) => {
+  const handleGithubThemeChange = useCallback((next: "light" | "dark") => {
+    setGithubTheme(next);
+    try {
+      window.localStorage.setItem(GH_PREVIEW_THEME_KEY, next);
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const setLeftPanelOpen = useCallback((next: boolean) => {
+    setLeftOpen(next);
+    try {
+      window.localStorage.setItem(LEFT_OPEN_KEY, String(next));
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const toggleLeftPanel = useCallback(() => {
+    setLeftOpen((prev) => {
       const next = !prev;
       try {
-        window.localStorage.setItem(LEFT_COLLAPSED_KEY, String(next));
+        window.localStorage.setItem(LEFT_OPEN_KEY, String(next));
       } catch {
         // Ignore storage errors
       }
@@ -260,6 +330,23 @@ export function CustomizeWorkspace({
       return next;
     });
   }, []);
+
+  const handleSelectRailTab = useCallback(
+    (tab: LeftRailTab) => {
+      if (typeof window !== "undefined" && window.innerWidth < 1280) {
+        setLeftTab(tab);
+        setLeftDrawerOpen(true);
+        return;
+      }
+      if (leftOpen && leftTab === tab) {
+        setLeftPanelOpen(false);
+      } else {
+        setLeftTab(tab);
+        setLeftPanelOpen(true);
+      }
+    },
+    [leftOpen, leftTab, setLeftPanelOpen]
+  );
 
   // Keyboard shortcuts "[", "]" for sidebars and Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, Ctrl+Y for unified history
   useEffect(() => {
@@ -291,7 +378,7 @@ export function CustomizeWorkspace({
       }
       if (event.key === "[") {
         event.preventDefault();
-        toggleLeftCollapsed();
+        toggleLeftPanel();
       } else if (event.key === "]") {
         event.preventDefault();
         toggleRightCollapsed();
@@ -299,7 +386,7 @@ export function CustomizeWorkspace({
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onRedo, onUndo, toggleLeftCollapsed, toggleRightCollapsed]);
+  }, [onRedo, onUndo, toggleLeftPanel, toggleRightCollapsed]);
 
   // Auto-dismiss undo toast after 6 seconds
   useEffect(() => {
@@ -343,6 +430,7 @@ export function CustomizeWorkspace({
       handleSelectPart(next);
     } else {
       setRightDrawerOpen(false);
+      setMobileSheet(null);
       onContinueToPublish();
     }
   };
@@ -362,6 +450,12 @@ export function CustomizeWorkspace({
     );
     setCreatureCopied(true);
     window.setTimeout(() => setCreatureCopied(false), 1600);
+  };
+
+  const handleCopyFullMarkdown = async () => {
+    await copyToClipboard(readmeMarkdown);
+    setCopiedTop(true);
+    window.setTimeout(() => setCopiedTop(false), 1600);
   };
 
   const partContent = (
@@ -506,14 +600,49 @@ export function CustomizeWorkspace({
     />
   );
 
+  const leftSharedProps = {
+    activeRailTab: leftTab,
+    onChangeRailTab: setLeftTab,
+    activePart,
+    onSelectPart: (part: CustomizePartId) => handleSelectPart(part),
+    creatureConfig,
+    readmeConfig,
+    onInsertBlock: (action: Parameters<LiveProfileCanvasHandle["insertBlock"]>[0]) =>
+      canvasRef.current?.insertBlock(action),
+    onInsertEmoji: (emoji: string) => canvasRef.current?.insertEmoji(emoji),
+    onInsertSnippet: (id: "status" | "roadmap" | "visitors") =>
+      canvasRef.current?.insertSnippetById(id),
+    onOpenTemplates: () => canvasRef.current?.openTemplates(),
+    onInsertToken: (token: string) => canvasRef.current?.insertToken(token),
+    onReorderSections,
+    onAddSection,
+    onToggleSectionVisibility,
+    onStartFromScratch,
+    onRestoreStarter,
+    viewMode,
+    onViewModeChange: setViewMode,
+    githubTheme,
+    onGithubThemeChange: handleGithubThemeChange,
+    zoomMode,
+    onZoomModeChange: setZoomMode,
+    zoomPct,
+    widthMode,
+    onWidthModeChange: setWidthMode,
+    showSidebar,
+    onShowSidebarChange: setShowSidebar,
+    copied: copiedTop,
+    onCopyMarkdown: () => void handleCopyFullMarkdown(),
+    onOpenFullscreen: () => setFullscreen(true),
+  };
+
   return (
-    <div className="relative mx-auto flex w-full flex-col px-2 py-2 sm:px-3 min-[1280px]:h-[calc(100dvh-152px)] min-[1280px]:overflow-hidden">
+    <div className="relative mx-auto flex w-full max-w-[1840px] flex-col px-2.5 pt-1 pb-24 min-[768px]:h-[calc(100dvh-64px)] min-[768px]:overflow-hidden min-[768px]:px-4 min-[768px]:pb-3">
       {/* Restore Toast (5s auto-dismiss) */}
       {restoredNotice && (
         <div
           role="status"
           aria-live="polite"
-          className="fixed top-16 right-4 z-50 flex max-w-md items-center justify-between gap-3 rounded-[12px] bg-[var(--surface-2)] px-4 py-3 text-[13px] text-[var(--text)] shadow-[var(--shadow-float)]"
+          className="fixed top-20 right-4 z-50 flex max-w-md items-center justify-between gap-3 rounded-[16px] border border-[var(--line)] bg-[var(--surface)] px-4 py-3 text-[13px] text-[var(--text)] shadow-[var(--shadow-float)]"
         >
           <div className="flex items-center gap-2.5">
             <CheckCircle2 className="size-4 shrink-0 text-[var(--tide)]" />
@@ -533,43 +662,35 @@ export function CustomizeWorkspace({
         </div>
       )}
 
-      {/* Tablet (900px to 1279px) Top Drawer Triggers */}
-      <div className="mb-3 hidden items-center justify-between gap-2 min-[900px]:flex min-[1280px]:hidden">
-        <StudioButton
-          variant="secondary"
-          size="sm"
-          onClick={() => setLeftDrawerOpen(true)}
-        >
-          <Layers />
-          <span>Parts and blocks</span>
-        </StudioButton>
-        <StudioButton
-          variant="secondary"
-          size="sm"
-          onClick={() => setRightDrawerOpen(true)}
-        >
-          <Sliders />
-          <span>Settings</span>
-        </StudioButton>
-      </div>
-
-      {/* Three-Column Workspace */}
-      <div className="flex min-h-0 min-w-0 flex-1 items-stretch gap-2.5">
-        <ReadmeMapSidebar
-          activePart={activePart}
-          collapsed={leftCollapsed}
-          onToggleCollapsed={toggleLeftCollapsed}
-          onSelectPart={(part) => handleSelectPart(part)}
-          creatureConfig={creatureConfig}
-          readmeConfig={readmeConfig}
-          activeCustomBannerAsset={activeCustomBannerAsset}
-          onInsertBlock={(action) => canvasRef.current?.insertBlock(action)}
-          onInsertEmoji={(emoji) => canvasRef.current?.insertEmoji(emoji)}
-          onInsertSnippet={(id) => canvasRef.current?.insertSnippetById(id)}
+      {/* Main Floating Bento Grid */}
+      <div className="flex min-h-0 min-w-0 flex-1 items-stretch gap-3">
+        {/* Far-Left Vertical Icon Rail (>= 768px) */}
+        <EditorLeftRail
+          activeTab={leftTab}
+          panelOpen={leftOpen}
+          onSelectTab={handleSelectRailTab}
           onOpenTemplates={() => canvasRef.current?.openTemplates()}
-          onInsertToken={(token) => canvasRef.current?.insertToken(token)}
+          canUndo={canUndo}
+          canRedo={canRedo}
+          onUndo={onUndo}
+          onRedo={onRedo}
+          viewMode={viewMode}
+          onToggleViewMode={() =>
+            setViewMode((prev) => (prev === "visual" ? "markdown" : "visual"))
+          }
+          copied={copiedTop}
+          onCopyMarkdown={() => void handleCopyFullMarkdown()}
+          onOpenFullscreen={() => setFullscreen(true)}
         />
 
+        {/* Desktop Collapsible Left Panel (>= 1280px) */}
+        <ReadmeMapSidebar
+          open={leftOpen}
+          onClose={() => setLeftPanelOpen(false)}
+          {...leftSharedProps}
+        />
+
+        {/* Center Floating README Canvas (zero top editor bar!) */}
         <LiveProfileCanvas
           ref={canvasRef}
           activePart={activePart}
@@ -585,7 +706,14 @@ export function CustomizeWorkspace({
           imageUrlMap={imageUrlMap}
           activeCustomBannerAsset={activeCustomBannerAsset}
           githubTheme={githubTheme}
-          onGithubThemeChange={setGithubTheme}
+          viewMode={viewMode}
+          onViewModeChange={setViewMode}
+          zoomMode={zoomMode}
+          onZoomPctChange={setZoomPct}
+          widthMode={widthMode}
+          showSidebar={showSidebar}
+          fullscreen={fullscreen}
+          onFullscreenChange={setFullscreen}
           onUpdateReadmeField={onUpdateReadmeField}
           onChangeRawMarkdown={onChangeRawMarkdown}
           onAddStackCard={onAddStackCard}
@@ -599,26 +727,25 @@ export function CustomizeWorkspace({
           onSyncFromForm={onSyncFromForm}
           onRegisterCustomImage={onRegisterCustomImage}
           onSelectView={onSelectView}
-          canUndo={canUndo}
-          canRedo={canRedo}
-          onUndo={onUndo}
-          onRedo={onRedo}
-          onClearAll={onClearAll}
+          onReorderSections={onReorderSections}
+          onAddSection={onAddSection}
+          onToggleSectionVisibility={onToggleSectionVisibility}
+          onRestoreStarter={onRestoreStarter}
           onShowUndoToast={onShowUndoToast}
           onFocusAddToReadme={() => {
-            if (window.innerWidth < 1280) {
+            if (window.innerWidth < 768) {
+              setMobileSheet("blocks");
+            } else if (window.innerWidth < 1280) {
+              setLeftTab("blocks");
               setLeftDrawerOpen(true);
             } else {
-              setLeftCollapsed(false);
-              window.setTimeout(() => {
-                document
-                  .querySelector<HTMLElement>('[data-add-to-readme="true"]')
-                  ?.focus();
-              }, 50);
+              setLeftTab("blocks");
+              setLeftPanelOpen(true);
             }
           }}
         />
 
+        {/* Desktop Collapsible Right Inspector Panel (>= 1280px) */}
         <InspectorPanel
           collapsed={rightCollapsed}
           onToggleCollapsed={toggleRightCollapsed}
@@ -632,39 +759,71 @@ export function CustomizeWorkspace({
         />
       </div>
 
-      {/* Mobile (<900px) Bottom Bar for Drawers */}
-      <div className="mt-3 flex items-center justify-between gap-2 rounded-[12px] bg-[var(--surface)] p-2 min-[900px]:hidden">
+      {/* Tablet (768px - 1279px) Floating Inspector Pill */}
+      <div className="fixed right-5 bottom-5 z-30 hidden min-[768px]:block min-[1280px]:hidden">
         <StudioButton
-          variant="secondary"
-          size="sm"
-          className="flex-1"
-          onClick={() => setLeftDrawerOpen(true)}
-        >
-          <Layers />
-          <span>Parts and blocks</span>
-        </StudioButton>
-        <StudioButton
-          variant="secondary"
-          size="sm"
-          className="flex-1"
+          variant="primary"
+          size="lg"
+          pill
           onClick={() => setRightDrawerOpen(true)}
+          className="shadow-[var(--shadow-float)]"
         >
-          <Sliders />
-          <span>Settings</span>
+          <SlidersHorizontal className="size-4" />
+          <span>Inspector</span>
         </StudioButton>
       </div>
+
+      {/* Mobile (< 768px) Floating Bottom Pill Dock */}
+      <nav
+        aria-label="Mobile editor tools"
+        className="fixed inset-x-3 bottom-3 z-30 flex items-center justify-around gap-1 rounded-full border border-[var(--line)] bg-[var(--surface)]/95 p-1.5 shadow-[var(--shadow-float)] backdrop-blur-xl min-[768px]:hidden"
+      >
+        <button
+          type="button"
+          onClick={() => setMobileSheet("sections")}
+          className="flex flex-1 cursor-pointer flex-col items-center gap-0.5 rounded-full py-1.5 text-[11px] font-medium text-[var(--text)] hover:bg-[var(--surface-2)]"
+        >
+          <Layers className="size-4" />
+          <span>Sections</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setMobileSheet("blocks")}
+          className="flex flex-1 cursor-pointer flex-col items-center gap-0.5 rounded-full py-1.5 text-[11px] font-medium text-[var(--text)] hover:bg-[var(--surface-2)]"
+        >
+          <Plus className="size-4" />
+          <span>Blocks</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setMobileSheet("edit")}
+          className="flex flex-1 cursor-pointer flex-col items-center gap-0.5 rounded-full bg-[var(--primary)] py-1.5 text-[11px] font-semibold text-[var(--on-primary)]"
+        >
+          <SlidersHorizontal className="size-4" />
+          <span>Edit</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setMobileSheet("view")}
+          className="flex flex-1 cursor-pointer flex-col items-center gap-0.5 rounded-full py-1.5 text-[11px] font-medium text-[var(--text)] hover:bg-[var(--surface-2)]"
+        >
+          <Eye className="size-4" />
+          <span>View</span>
+        </button>
+      </nav>
 
       {/* Destructive Action Undo Toast (6s auto-dismiss) */}
       {undoToast && (
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-18 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-[12px] bg-[var(--surface-2)] px-4 py-2.5 text-[13px] text-[var(--text)] shadow-[var(--shadow-float)]"
+          className="fixed bottom-20 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-full border border-[var(--line)] bg-[var(--surface)] px-4 py-2 text-[13px] text-[var(--text)] shadow-[var(--shadow-float)] min-[768px]:bottom-6"
         >
           <span>{undoToast.message}</span>
           <StudioButton
             variant="secondary"
             size="sm"
+            pill
             onClick={onUndo}
             className="h-7 gap-1 px-2.5 text-[12px]"
           >
@@ -676,29 +835,26 @@ export function CustomizeWorkspace({
             size="icon"
             onClick={onDismissUndoToast}
             aria-label="Dismiss undo notice"
-            className="size-7"
+            className="size-7 rounded-full"
           >
             <X />
           </StudioButton>
         </div>
       )}
 
-      {/* Left Drawer (<1280px) */}
-      <StudioBottomSheet
+      {/* Tablet Left Drawer (768px - 1279px) */}
+      <StudioDrawer
         open={leftDrawerOpen}
         onOpenChange={setLeftDrawerOpen}
-        title="Parts and blocks"
-        description="Jump to a section, insert blocks, or browse templates."
+        side="left"
+        title="Sections, blocks & view"
       >
         <LeftSidebarContent
-          activePart={activePart}
+          {...leftSharedProps}
           onSelectPart={(part) => {
             handleSelectPart(part);
             setLeftDrawerOpen(false);
           }}
-          creatureConfig={creatureConfig}
-          readmeConfig={readmeConfig}
-          activeCustomBannerAsset={activeCustomBannerAsset}
           onInsertBlock={(action) => {
             canvasRef.current?.insertBlock(action);
             setLeftDrawerOpen(false);
@@ -720,14 +876,14 @@ export function CustomizeWorkspace({
             setLeftDrawerOpen(false);
           }}
         />
-      </StudioBottomSheet>
+      </StudioDrawer>
 
-      {/* Right Drawer (<1280px) */}
-      <StudioBottomSheet
+      {/* Tablet Right Inspector Drawer (768px - 1279px) */}
+      <StudioDrawer
         open={rightDrawerOpen}
         onOpenChange={setRightDrawerOpen}
-        title="Settings"
-        description="Edit part settings, text formatting, or page layout."
+        side="right"
+        title="Inspector"
       >
         <RightSidebarContent
           activeTab={rightTab}
@@ -738,6 +894,71 @@ export function CustomizeWorkspace({
           formatContent={formatContent}
           pageContent={pageContent}
         />
+      </StudioDrawer>
+
+      {/* Mobile Bottom Sheet (< 768px) */}
+      <StudioBottomSheet
+        open={mobileSheet !== null}
+        onOpenChange={(open) => {
+          if (!open) setMobileSheet(null);
+        }}
+        title={
+          mobileSheet === "sections"
+            ? "Sections & order"
+            : mobileSheet === "blocks"
+              ? "Add blocks & tokens"
+              : mobileSheet === "view"
+                ? "Canvas & view"
+                : "Edit & format"
+        }
+      >
+        {mobileSheet === "edit" ? (
+          <RightSidebarContent
+            activeTab={rightTab}
+            onTabChange={setRightTab}
+            activePart={activePart}
+            onAdvancePart={handleAdvancePart}
+            partContent={partContent}
+            formatContent={formatContent}
+            pageContent={pageContent}
+          />
+        ) : (
+          <LeftSidebarContent
+            {...leftSharedProps}
+            activeRailTab={
+              mobileSheet === "blocks"
+                ? "blocks"
+                : mobileSheet === "view"
+                  ? "view"
+                  : "sections"
+            }
+            onChangeRailTab={(tab) => setMobileSheet(tab)}
+            onSelectPart={(part) => {
+              handleSelectPart(part);
+              setMobileSheet(null);
+            }}
+            onInsertBlock={(action) => {
+              canvasRef.current?.insertBlock(action);
+              setMobileSheet(null);
+            }}
+            onInsertEmoji={(emoji) => {
+              canvasRef.current?.insertEmoji(emoji);
+              setMobileSheet(null);
+            }}
+            onInsertSnippet={(id) => {
+              canvasRef.current?.insertSnippetById(id);
+              setMobileSheet(null);
+            }}
+            onOpenTemplates={() => {
+              setMobileSheet(null);
+              canvasRef.current?.openTemplates();
+            }}
+            onInsertToken={(token) => {
+              canvasRef.current?.insertToken(token);
+              setMobileSheet(null);
+            }}
+          />
+        )}
       </StudioBottomSheet>
 
       {/* Shared Custom Banner Image Studio Dialog */}

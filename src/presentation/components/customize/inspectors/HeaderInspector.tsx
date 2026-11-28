@@ -81,14 +81,14 @@ export function HeaderInspector({
         description="Uses a GitHub H2 heading divider beneath the title."
       />
 
-      <div className="rounded-[12px] bg-[var(--surface-2)] p-3.5">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex flex-col">
-            <span className="text-[13px] font-medium text-[var(--text)]">
+      <div className="rounded-[16px] border border-[var(--line)] bg-[var(--surface-2)]/70 p-4">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-col gap-0.5">
+            <span className="text-[13px] font-semibold text-[var(--text)]">
               Sync from GitHub profile
             </span>
-            <span className="text-[12px] text-[var(--text-2)]">
-              Replaces your title and bio with your fetched GitHub profile details.
+            <span className="text-[12px] leading-4 text-[var(--text-2)]">
+              Fill title and intro from your fetched GitHub profile.
             </span>
           </div>
           <StudioButton variant="secondary" size="sm" onClick={onSyncFromForm}>

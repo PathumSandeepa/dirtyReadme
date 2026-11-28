@@ -82,7 +82,7 @@ export function TokenGuideDialog({
 
         {tokenTab === "classic" ? (
           <div className="flex flex-col gap-4">
-            <div className="flex flex-col gap-2.5 rounded-[12px] bg-[var(--surface-2)] p-4">
+            <div className="flex flex-col gap-2.5 rounded-[16px] border border-[var(--line)] bg-[var(--surface-2)]/70 p-4">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[14px] font-semibold text-[var(--text)]">
                   Required Classic scopes
@@ -201,7 +201,7 @@ export function TokenGuideDialog({
           </div>
         ) : (
           <div className="flex flex-col gap-4">
-            <div className="flex flex-col gap-2.5 rounded-[12px] bg-[var(--surface-2)] p-4">
+            <div className="flex flex-col gap-2.5 rounded-[16px] border border-[var(--line)] bg-[var(--surface-2)]/70 p-4">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[14px] font-semibold text-[var(--text)]">
                   Fine grained repository permissions

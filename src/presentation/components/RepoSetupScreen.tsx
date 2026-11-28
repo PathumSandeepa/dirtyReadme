@@ -21,6 +21,7 @@ interface RepoSetupScreenProps {
   profileRepoExists: boolean;
   onBack: () => void;
   onNext: () => void;
+  onStartBlank?: () => void;
 }
 
 /**
@@ -31,6 +32,7 @@ export function RepoSetupScreen({
   profileRepoExists,
   onBack,
   onNext,
+  onStartBlank,
 }: RepoSetupScreenProps) {
   const safeUsername = username.trim() || "your-username";
   const [copied, setCopied] = useState(false);
@@ -146,7 +148,7 @@ export function RepoSetupScreen({
             />
 
             {/* Step 1 */}
-            <li className="relative flex items-start gap-4 rounded-[12px] bg-[var(--surface)] p-6 sm:gap-5 sm:p-8">
+            <li className="relative flex items-start gap-4 rounded-[20px] border border-[var(--line)] bg-[var(--surface)] p-6 shadow-[var(--shadow-card)] sm:gap-5 sm:p-7">
               <span className="relative z-10 flex size-7 shrink-0 items-center justify-center rounded-full bg-[var(--surface-3)] text-[13px] font-semibold text-[var(--text)]">
                 1
               </span>
@@ -177,7 +179,7 @@ export function RepoSetupScreen({
             </li>
 
             {/* Step 2 */}
-            <li className="relative flex items-start gap-4 rounded-[12px] bg-[var(--surface)] p-6 sm:gap-5 sm:p-8">
+            <li className="relative flex items-start gap-4 rounded-[20px] border border-[var(--line)] bg-[var(--surface)] p-6 shadow-[var(--shadow-card)] sm:gap-5 sm:p-7">
               <span className="relative z-10 flex size-7 shrink-0 items-center justify-center rounded-full bg-[var(--surface-3)] text-[13px] font-semibold text-[var(--text)]">
                 2
               </span>
@@ -231,7 +233,7 @@ export function RepoSetupScreen({
             </li>
 
             {/* Step 3 */}
-            <li className="relative flex items-start gap-4 rounded-[12px] bg-[var(--surface)] p-6 sm:gap-5 sm:p-8">
+            <li className="relative flex items-start gap-4 rounded-[20px] border border-[var(--line)] bg-[var(--surface)] p-6 shadow-[var(--shadow-card)] sm:gap-5 sm:p-7">
               <span className="relative z-10 flex size-7 shrink-0 items-center justify-center rounded-full bg-[var(--surface-3)] text-[13px] font-semibold text-[var(--text)]">
                 3
               </span>
@@ -266,22 +268,37 @@ export function RepoSetupScreen({
               <span>Back</span>
             </StudioButton>
 
-            <StudioButton
-              type="button"
-              variant="primary"
-              size="lg"
-              onClick={onNext}
-            >
-              <span>Customize README</span>
-              <ArrowRight />
-            </StudioButton>
+            <div className="flex flex-wrap items-center gap-2">
+              {onStartBlank && (
+                <StudioButton
+                  type="button"
+                  variant="secondary"
+                  size="lg"
+                  pill
+                  onClick={onStartBlank}
+                >
+                  <span>Start blank</span>
+                </StudioButton>
+              )}
+
+              <StudioButton
+                type="button"
+                variant="primary"
+                size="lg"
+                pill
+                onClick={onNext}
+              >
+                <span>Customize README</span>
+                <ArrowRight />
+              </StudioButton>
+            </div>
           </div>
         </div>
 
         {/* Right Column: Visual of GitHub Profile Page Layout */}
-        <aside className="lg:sticky lg:top-[116px] lg:self-start">
-          <div className="studio-wallpaper rounded-[20px] p-5 sm:p-6">
-            <div className="flex flex-col gap-5 rounded-[16px] bg-[var(--surface)]/80 p-6 shadow-[var(--shadow-float)] backdrop-blur-xl">
+        <aside className="lg:sticky lg:top-[88px] lg:self-start">
+          <div className="studio-wallpaper rounded-[28px] border border-[var(--line)] p-5 sm:p-6">
+            <div className="flex flex-col gap-5 rounded-[22px] border border-[var(--line)] bg-[var(--surface)]/92 p-6 shadow-[var(--shadow-float)] backdrop-blur-xl">
               <span className="text-[11px] font-semibold tracking-[0.04em] text-[var(--text-3)] uppercase">
                 GitHub profile layout
               </span>

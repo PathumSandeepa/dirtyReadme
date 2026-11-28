@@ -72,11 +72,11 @@ export const StudioInput = React.forwardRef<HTMLInputElement, StudioInputProps>(
         ref={ref}
         aria-invalid={invalid || undefined}
         className={cn(
-          "h-10 w-full min-w-0 rounded-[8px] border-0 px-3 text-[14px] text-[var(--text)] transition-colors duration-150 placeholder:text-[var(--text-3)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50",
-          inputSize === "lg" ? "sm:h-10" : "sm:h-9",
+          "h-10 w-full min-w-0 rounded-[12px] border px-3 text-[14px] text-[var(--text)] transition-[background-color,border-color] duration-150 placeholder:text-[var(--text-3)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50",
+          inputSize === "lg" ? "sm:h-11" : "sm:h-9",
           invalid
-            ? "bg-[var(--danger-soft)] text-[var(--text)]"
-            : "bg-[var(--surface-2)] hover:bg-[var(--surface-3)] focus:bg-[var(--surface-3)]",
+            ? "border-[var(--danger)]/40 bg-[var(--danger-soft)] text-[var(--text)]"
+            : "border-[var(--line)] bg-[var(--surface-2)] hover:border-[var(--line-strong)] focus:border-[var(--text-3)] focus:bg-[var(--surface)]",
           monospace && "studio-mono text-[13px]",
           className
         )}
@@ -105,10 +105,10 @@ export const StudioTextarea = React.forwardRef<
       ref={ref}
       aria-invalid={invalid || undefined}
       className={cn(
-        "w-full min-w-0 rounded-[8px] border-0 px-3 py-2 text-[14px] text-[var(--text)] transition-colors duration-150 placeholder:text-[var(--text-3)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50",
+        "w-full min-w-0 rounded-[12px] border px-3 py-2 text-[14px] text-[var(--text)] transition-[background-color,border-color] duration-150 placeholder:text-[var(--text-3)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50",
         invalid
-          ? "bg-[var(--danger-soft)] text-[var(--text)]"
-          : "bg-[var(--surface-2)] hover:bg-[var(--surface-3)] focus:bg-[var(--surface-3)]",
+          ? "border-[var(--danger)]/40 bg-[var(--danger-soft)] text-[var(--text)]"
+          : "border-[var(--line)] bg-[var(--surface-2)] hover:border-[var(--line-strong)] focus:border-[var(--text-3)] focus:bg-[var(--surface)]",
         monospace && "studio-mono text-[13px]",
         className
       )}
@@ -132,10 +132,10 @@ export const StudioSelect = React.forwardRef<
       ref={ref}
       aria-invalid={invalid || undefined}
       className={cn(
-        "h-10 w-full min-w-0 cursor-pointer rounded-[8px] border-0 px-3 text-[14px] text-[var(--text)] transition-colors duration-150 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 sm:h-9",
+        "h-10 w-full min-w-0 cursor-pointer rounded-[12px] border px-3 text-[14px] text-[var(--text)] transition-[background-color,border-color] duration-150 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 sm:h-9",
         invalid
-          ? "bg-[var(--danger-soft)] text-[var(--text)]"
-          : "bg-[var(--surface-2)] hover:bg-[var(--surface-3)] focus:bg-[var(--surface-3)]",
+          ? "border-[var(--danger)]/40 bg-[var(--danger-soft)] text-[var(--text)]"
+          : "border-[var(--line)] bg-[var(--surface-2)] hover:border-[var(--line-strong)] focus:border-[var(--text-3)] focus:bg-[var(--surface)]",
         className
       )}
       {...props}

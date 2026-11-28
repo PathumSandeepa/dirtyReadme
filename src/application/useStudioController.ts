@@ -23,9 +23,12 @@ import {
 import {
   DEFAULT_DUMMY_INTRO,
   DEFAULT_README_CONFIG,
+  DEFAULT_SECTION_ORDER,
+  DEFAULT_TECH_STACK_CARDS,
   type CustomImageMemoryAsset,
   type ReadmeBadge,
   type ReadmeConfig,
+  type ReadmeSectionId,
   type ReadmeTemplateId,
 } from "@/domain/profile/entities";
 import { detectPlatformFromUrl } from "@/domain/profile/platformIcons";
@@ -41,7 +44,9 @@ import {
   combineAllStackCards,
   getEffectiveReadmeMarkdown,
   moveBadgeBetweenStackCards,
+  normalizeSectionOrder,
   removeBadgeFromStackCard,
+  reorderItems,
   reorderStackCards,
   restoreOrganizedStackCards,
 } from "@/domain/profile/readmeService";
@@ -80,7 +85,12 @@ export function useStudioController() {
   const [restoredNotice, setRestoredNotice] = useState<string | null>(null);
   const storageReadyRef = useRef(false);
   const customImagesRef = useRef(customImages);
+  const creatureConfigRef = useRef(creatureConfig);
   const history = useDraftHistory();
+
+  useEffect(() => {
+    creatureConfigRef.current = creatureConfig;
+  }, [creatureConfig]);
 
   function getCurrentDraftSnapshot(): DraftSnapshot {
     return { creatureConfig, readmeConfig, customBgHex };
@@ -118,8 +128,11 @@ export function useStudioController() {
       stackCards: [],
       actionLinks: [],
       customBannerImagePath: null,
+      showIntroSection: false,
+      showLinksRow: false,
       showCreatureBanner: false,
       includeStatsTable: false,
+      sectionOrder: [...DEFAULT_SECTION_ORDER],
       rawOverride: null,
     }));
     setCustomImages((prev) => {
@@ -129,6 +142,212 @@ export function useStudioController() {
       return {};
     });
     history.showUndoToast("Cleared all content");
+  }
+
+  function startFromScratch() {
+    history.recordBefore(getCurrentDraftSnapshot());
+    setReadmeConfig((prev) => ({
+      ...prev,
+      templateId: "cyber-guardian",
+      advancedProfileMarkdown: "",
+      headline: "",
+      bio: "",
+      ctaLine: "",
+      subtitleTags: [],
+      stackCards: [],
+      actionLinks: [],
+      customBannerImagePath: null,
+      showIntroSection: false,
+      showLinksRow: false,
+      showCreatureBanner: false,
+      includeStatsTable: false,
+      sectionOrder: [...DEFAULT_SECTION_ORDER],
+      rawOverride: null,
+    }));
+    setCustomImages((prev) => {
+      Object.values(prev).forEach((asset) => {
+        URL.revokeObjectURL(asset.previewUrl);
+      });
+      return {};
+    });
+    history.showUndoToast("Started a blank README");
+  }
+
+  function restoreStarterReadme() {
+    history.recordBefore(getCurrentDraftSnapshot());
+    const snap = snapshot;
+    const latestCreature = creatureConfigRef.current;
+    const safeUser = latestCreature.username.trim() || "your-username";
+    const headline = snap
+      ? `${snap.displayName}, Software developer`
+      : DEFAULT_README_CONFIG.headline;
+    const bio = DEFAULT_DUMMY_INTRO.replaceAll("{{USERNAME}}", safeUser);
+    const starterMarkdown = [
+      `### ${headline}`,
+      "",
+      "**Full-stack engineering and open source**",
+      "",
+      "*Systems architecture, developer tools and interface design*",
+      "",
+      bio,
+      "",
+      "Explore my tech stack and animated profile banner below.",
+    ].join("\n");
+
+    setReadmeConfig((prev) => ({
+      ...prev,
+      templateId: "cyber-guardian",
+      headline,
+      bio,
+      advancedProfileMarkdown: starterMarkdown,
+      stackCards: DEFAULT_TECH_STACK_CARDS.map((card) => ({
+        ...card,
+        badgeIds: [...card.badgeIds],
+        visible: true,
+      })),
+      actionLinks: DEFAULT_README_CONFIG.actionLinks.map((link) => ({
+        ...link,
+      })),
+      showIntroSection: true,
+      showLinksRow: true,
+      showCreatureBanner: true,
+      includeStatsTable: false,
+      sectionOrder: [...DEFAULT_SECTION_ORDER],
+      rawOverride: null,
+    }));
+    history.showUndoToast("Loaded starter README");
+  }
+
+  function reorderReadmeSections(fromIdx: number, toIdx: number) {
+    history.recordBefore(getCurrentDraftSnapshot());
+    setReadmeConfig((prev) => {
+      const current = normalizeSectionOrder(prev.sectionOrder);
+      return {
+        ...prev,
+        rawOverride: null,
+        sectionOrder: reorderItems(current, fromIdx, toIdx),
+      };
+    });
+  }
+
+  function addSectionToCanvas(sectionId: ReadmeSectionId) {
+    history.recordBefore(getCurrentDraftSnapshot());
+    const safeUser = creatureConfigRef.current.username.trim() || "your-username";
+    const displayName = snapshot?.displayName || `@${safeUser}`;
+    setReadmeConfig((prev) => {
+      const order = normalizeSectionOrder(prev.sectionOrder);
+      if (sectionId === "intro") {
+        const hasText = prev.advancedProfileMarkdown.trim().length > 0;
+        const starter = hasText
+          ? prev.advancedProfileMarkdown
+          : [
+              `### Hi, I am ${displayName}`,
+              "",
+              "**Software developer & open source builder**",
+              "",
+              `Currently building cool projects in the open. Say hello on GitHub @${safeUser}.`,
+            ].join("\n");
+        return {
+          ...prev,
+          rawOverride: null,
+          sectionOrder: order,
+          showIntroSection: true,
+          advancedProfileMarkdown: starter,
+        };
+      }
+      if (sectionId === "stack") {
+        const hasVisible = prev.stackCards.some((c) => c.visible !== false);
+        let nextCards = prev.stackCards;
+        if (!hasVisible) {
+          if (prev.stackCards.length > 0) {
+            nextCards = prev.stackCards.map((c, idx) =>
+              idx === 0 ? { ...c, visible: true } : c
+            );
+          } else {
+            nextCards = [
+              {
+                id: `card-${Date.now()}`,
+                title: "Tech Stack",
+                badgeIds: ["typescript", "react", "nodejs"],
+                visible: true,
+              },
+            ];
+          }
+        }
+        return {
+          ...prev,
+          rawOverride: null,
+          sectionOrder: order,
+          stackCards: nextCards,
+        };
+      }
+      if (sectionId === "links") {
+        const hasEnabled = prev.actionLinks.some((l) => l.enabled && l.label.trim());
+        const nextLinks = hasEnabled
+          ? prev.actionLinks
+          : [
+              ...prev.actionLinks,
+              {
+                id: `github-${Date.now()}`,
+                label: "GITHUB",
+                valueText: `@${safeUser}`,
+                url: `https://github.com/${safeUser}`,
+                color: "181717",
+                logo: "github",
+                enabled: true,
+              },
+            ];
+        return {
+          ...prev,
+          rawOverride: null,
+          sectionOrder: order,
+          showLinksRow: true,
+          actionLinks: nextLinks,
+        };
+      }
+      if (sectionId === "creature") {
+        return {
+          ...prev,
+          rawOverride: null,
+          sectionOrder: order,
+          showCreatureBanner: true,
+        };
+      }
+      return {
+        ...prev,
+        rawOverride: null,
+        sectionOrder: order,
+        includeStatsTable: true,
+      };
+    });
+  }
+
+  function toggleSectionVisibility(sectionId: ReadmeSectionId, visible: boolean) {
+    if (visible) {
+      addSectionToCanvas(sectionId);
+      return;
+    }
+    history.recordBefore(getCurrentDraftSnapshot());
+    setReadmeConfig((prev) => {
+      if (sectionId === "intro") {
+        return { ...prev, rawOverride: null, showIntroSection: false };
+      }
+      if (sectionId === "stack") {
+        return {
+          ...prev,
+          rawOverride: null,
+          stackCards: prev.stackCards.map((c) => ({ ...c, visible: false })),
+        };
+      }
+      if (sectionId === "links") {
+        return { ...prev, rawOverride: null, showLinksRow: false };
+      }
+      if (sectionId === "creature") {
+        return { ...prev, rawOverride: null, showCreatureBanner: false };
+      }
+      return { ...prev, rawOverride: null, includeStatsTable: false };
+    });
+    history.showUndoToast("Section hidden");
   }
 
   function setCreatureConfigWithHistory(
@@ -183,6 +402,9 @@ export function useStudioController() {
               actionLinks: Array.isArray(parsed.readmeConfig?.actionLinks)
                 ? parsed.readmeConfig.actionLinks
                 : prev.actionLinks,
+              sectionOrder: normalizeSectionOrder(
+                parsed.readmeConfig?.sectionOrder
+              ),
             }));
           }
           if (typeof parsed.customBgHex === "string" && parsed.customBgHex) {
@@ -252,6 +474,7 @@ export function useStudioController() {
   ]);
 
   function selectCreature(creature: CreatureId) {
+    history.recordBefore(getCurrentDraftSnapshot());
     setCreatureConfig((prev) => {
       const nextView: CameraView = creature === "jellyfish" ? "side" : prev.view;
       if (prev.colorMode === "canonical") {
@@ -666,6 +889,10 @@ export function useStudioController() {
   }
 
   function updateCustomBannerAlt(alt: string) {
+    history.recordBefore(getCurrentDraftSnapshot(), {
+      coalesceKey: "inspector:customBannerAlt",
+      coalesceMs: 800,
+    });
     const activePath = readmeConfig.customBannerImagePath;
     setReadmeConfig((prev) => ({
       ...prev,
@@ -906,7 +1133,7 @@ export function useStudioController() {
           bio: syncedBio,
         };
         const syncedCreature: CreatureConfig = {
-          ...creatureConfig,
+          ...creatureConfigRef.current,
           username: snap.username,
         };
         return {
@@ -981,6 +1208,11 @@ export function useStudioController() {
     undoDraft,
     redoDraft,
     clearAllContent,
+    startFromScratch,
+    restoreStarterReadme,
+    reorderReadmeSections,
+    addSectionToCanvas,
+    toggleSectionVisibility,
     showUndoToast: history.showUndoToast,
     dismissUndoToast: history.dismissUndoToast,
     markerBlock,

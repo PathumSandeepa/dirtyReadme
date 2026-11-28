@@ -20,10 +20,13 @@ const plusJakartaSans = Plus_Jakarta_Sans({
   display: "swap",
 });
 
-const THEME_INIT_SCRIPT = `(function(){try{var k="readmeforge-theme";var pref=localStorage.getItem(k);if(pref!=="light"&&pref!=="dark"&&pref!=="system"){pref="dark";}var resolved=pref==="system"?(window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"):pref;var root=document.documentElement;root.setAttribute("data-theme",resolved);root.setAttribute("data-theme-pref",pref);if(resolved==="dark"){root.classList.add("dark");}else{root.classList.remove("dark");}root.style.colorScheme=resolved;document.addEventListener("pointerdown",function(){root.removeAttribute("data-keyboard-nav");},true);document.addEventListener("keydown",function(e){if(e.key==="Tab"){root.setAttribute("data-keyboard-nav","true");}},true);}catch(e){}})();`;
+const THEME_INIT_SCRIPT = `(function(){try{var k="readmeforge-theme";var pref=localStorage.getItem(k);if(pref!=="light"&&pref!=="dark"&&pref!=="system"){pref="light";}var resolved=pref==="system"?(window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"):pref;var root=document.documentElement;root.setAttribute("data-theme",resolved);root.setAttribute("data-theme-pref",pref);if(resolved==="dark"){root.classList.add("dark");}else{root.classList.remove("dark");}root.style.colorScheme=resolved;document.addEventListener("pointerdown",function(){root.removeAttribute("data-keyboard-nav");},true);document.addEventListener("keydown",function(e){if(e.key==="Tab"){root.setAttribute("data-keyboard-nav","true");}},true);}catch(e){}})();`;
 
 export const viewport: Viewport = {
-  themeColor: "#0C0E0F",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#F3F5F8" },
+    { media: "(prefers-color-scheme: dark)", color: "#0B0D10" },
+  ],
   colorScheme: "light dark",
 };
 
@@ -99,9 +102,9 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      data-theme="dark"
+      data-theme="light"
       suppressHydrationWarning
-      className={`${geistSans.variable} ${geistMono.variable} ${plusJakartaSans.variable} dark h-full antialiased`}
+      className={`${geistSans.variable} ${geistMono.variable} ${plusJakartaSans.variable} h-full antialiased`}
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
