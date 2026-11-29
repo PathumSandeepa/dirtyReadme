@@ -231,7 +231,6 @@ export function StudioApp() {
                 onUpdateCustomBg={controller.updateCustomBackground}
                 onUpdateCreatureConfig={controller.setCreatureConfig}
                 onUpdateReadmeField={controller.updateReadmeField}
-                onSelectTemplate={controller.selectReadmeTemplate}
                 onChangeRawMarkdown={(raw) =>
                   controller.updateReadmeField("rawOverride", raw)
                 }

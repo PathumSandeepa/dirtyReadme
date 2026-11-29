@@ -121,7 +121,7 @@ export interface ReadmeConfig {
   ctaLine: string;
   telemetryCaptionTemplate: string;
   statsTableTitle: string;
-  align: "center" | "left";
+  align: "left" | "center" | "right";
   imageWidth: number;
   useOutputBranchUrl: boolean;
   includeMarkers: boolean;

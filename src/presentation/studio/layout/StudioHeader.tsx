@@ -56,9 +56,9 @@ export function StudioHeader({
           : "bg-transparent"
       )}
     >
-      <div className="mx-auto flex h-full max-w-[1840px] items-center justify-between gap-2 px-3 sm:px-5">
+      <div className="mx-auto flex h-full max-w-[1840px] items-center justify-between gap-2 px-3 sm:px-5 md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
         {/* Left: Brand + connected handle pill */}
-        <div className="flex min-w-0 items-center gap-2.5">
+        <div className="flex min-w-0 items-center gap-2.5 md:justify-self-start">
           <BrandLockup
             size="md"
             variant="studio"
@@ -81,7 +81,7 @@ export function StudioHeader({
         {/* Center: Pill Step Navigation */}
         <nav
           aria-label="Studio progress"
-          className="hidden items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--surface)] p-1 shadow-[0_1px_3px_rgba(15,23,42,0.05)] md:flex"
+          className="hidden items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--surface)] p-1 shadow-[0_1px_3px_rgba(15,23,42,0.05)] md:flex md:justify-self-center"
         >
           {HEADER_STEPS.map((step) => {
             const isCompleted = step.order < currentOrder;
@@ -131,7 +131,7 @@ export function StudioHeader({
         </div>
 
         {/* Right: Repo guide, Theme toggle, Publish CTA */}
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2 md:justify-self-end">
           {showRepoGuide && (
             <StudioButton
               variant="secondary"

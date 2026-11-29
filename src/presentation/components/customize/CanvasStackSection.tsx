@@ -34,7 +34,7 @@ interface CanvasStackSectionProps {
   readmeConfig: ReadmeConfig;
   activePart: string;
   selectedStackCardId: string;
-  isAlignedLeft: boolean;
+  align: "left" | "center" | "right";
   onSelectGroup: (cardId: string) => void;
   onAddBadgeToCard: (
     cardId: string,
@@ -83,7 +83,7 @@ export const CanvasStackSection = memo(function CanvasStackSection({
   readmeConfig,
   activePart,
   selectedStackCardId,
-  isAlignedLeft,
+  align,
   onSelectGroup,
   onAddBadgeToCard,
   onRemoveBadgeFromCard,
@@ -576,7 +576,11 @@ export const CanvasStackSection = memo(function CanvasStackSection({
               <h4
                 className={cn(
                   "text-[16px] leading-tight font-semibold text-[var(--gh-text)]",
-                  isAlignedLeft ? "text-left" : "text-center"
+                  align === "left"
+                    ? "text-left"
+                    : align === "right"
+                      ? "text-right"
+                      : "text-center"
                 )}
               >
                 {card.title}
@@ -586,7 +590,11 @@ export const CanvasStackSection = memo(function CanvasStackSection({
             <div
               className={cn(
                 "flex flex-wrap items-center gap-1.5",
-                isAlignedLeft ? "justify-start" : "justify-center"
+                align === "left"
+                  ? "justify-start"
+                  : align === "right"
+                    ? "justify-end"
+                    : "justify-center"
               )}
             >
               {cardBadges.map((badge, badgeIdx) => {

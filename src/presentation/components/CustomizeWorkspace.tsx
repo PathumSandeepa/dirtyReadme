@@ -25,7 +25,6 @@ import {
   type ReadmeBadge,
   type ReadmeConfig,
   type ReadmeSectionId,
-  type ReadmeTemplateId,
 } from "@/domain/profile/entities";
 import type { GitHubProfileSnapshot } from "@/infrastructure/github/githubClient";
 import { copyToClipboard } from "@/infrastructure/browser/downloadAdapter";
@@ -126,7 +125,6 @@ interface CustomizeWorkspaceProps {
     key: K,
     value: ReadmeConfig[K]
   ) => void;
-  onSelectTemplate: (templateId: ReadmeTemplateId) => void;
   onChangeRawMarkdown: (raw: string | null) => void;
   onAddBadgeToCard: (
     cardId: string,
@@ -201,7 +199,6 @@ export function CustomizeWorkspace({
   onUpdateCustomBg,
   onUpdateCreatureConfig,
   onUpdateReadmeField,
-  onSelectTemplate,
   onChangeRawMarkdown,
   onAddBadgeToCard,
   onRemoveBadgeFromCard,
@@ -595,8 +592,9 @@ export function CustomizeWorkspace({
   const pageContent = (
     <PagePanel
       readmeConfig={readmeConfig}
+      githubTheme={githubTheme}
+      onGithubThemeChange={handleGithubThemeChange}
       onUpdateReadmeField={onUpdateReadmeField}
-      onSelectTemplate={onSelectTemplate}
     />
   );
 
@@ -678,6 +676,10 @@ export function CustomizeWorkspace({
           onToggleViewMode={() =>
             setViewMode((prev) => (prev === "visual" ? "markdown" : "visual"))
           }
+          githubTheme={githubTheme}
+          onToggleGithubTheme={() =>
+            handleGithubThemeChange(githubTheme === "light" ? "dark" : "light")
+          }
           copied={copiedTop}
           onCopyMarkdown={() => void handleCopyFullMarkdown()}
           onOpenFullscreen={() => setFullscreen(true)}
@@ -706,6 +708,7 @@ export function CustomizeWorkspace({
           imageUrlMap={imageUrlMap}
           activeCustomBannerAsset={activeCustomBannerAsset}
           githubTheme={githubTheme}
+          onGithubThemeChange={handleGithubThemeChange}
           viewMode={viewMode}
           onViewModeChange={setViewMode}
           zoomMode={zoomMode}

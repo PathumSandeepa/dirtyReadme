@@ -109,15 +109,21 @@ export function parseExistingDynamicReadme(
   const markerStartIdx = markdown.indexOf("<!-- CYBER-CREATURE:START -->");
   const markerEndIdx = markdown.indexOf("<!-- CYBER-CREATURE:END -->");
 
-  let align: "left" | "center" = defaultReadme.align;
+  let align: "left" | "center" | "right" = defaultReadme.align;
   let imageWidth = defaultReadme.imageWidth;
   let useOutputBranchUrl = defaultReadme.useOutputBranchUrl;
 
   if (markerMatch?.[1]) {
     const block = markerMatch[1];
-    const alignMatch = block.match(/align=["'](left|center)["']/i);
+    const alignMatch = block.match(/align=["'](left|center|right)["']/i);
     if (alignMatch?.[1]) {
-      align = alignMatch[1].toLowerCase() === "left" ? "left" : "center";
+      const parsed = alignMatch[1].toLowerCase();
+      align =
+        parsed === "left"
+          ? "left"
+          : parsed === "right"
+            ? "right"
+            : "center";
     }
     const widthMatch = block.match(/width=["'](\d+)["']/i);
     if (widthMatch?.[1]) {
@@ -206,15 +212,20 @@ export function parseExistingDynamicReadme(
   let blockMatch: RegExpExecArray | null;
   let cardSeq = 1;
   let linkSeq = 1;
-  let detectedContentAlign: "left" | "center" | null = null;
+  let detectedContentAlign: "left" | "center" | "right" | null = null;
 
   while ((blockMatch = htmlBlockRegex.exec(beforeMarker)) !== null) {
     const pAlignMatch = blockMatch[0].match(
       /<p\s+align=["'](left|center|right)["']/i
     );
     if (pAlignMatch?.[1] && !detectedContentAlign) {
+      const parsed = pAlignMatch[1].toLowerCase();
       detectedContentAlign =
-        pAlignMatch[1].toLowerCase() === "left" ? "left" : "center";
+        parsed === "left"
+          ? "left"
+          : parsed === "right"
+            ? "right"
+            : "center";
     }
     const title = blockMatch[1]?.trim() || "";
     const inner = blockMatch[2] || "";
@@ -633,7 +644,9 @@ export function hydrateFromCreatureConfigJson(
         ? rawRm.statsTableTitle
         : fallbackParsed.statsTableTitle,
     align:
-      rawRm.align === "left" || rawRm.align === "center"
+      rawRm.align === "left" ||
+      rawRm.align === "center" ||
+      rawRm.align === "right"
         ? rawRm.align
         : fallbackParsed.align,
     imageWidth:

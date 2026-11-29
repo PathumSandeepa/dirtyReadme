@@ -8,9 +8,11 @@ import {
   Layers,
   LayoutTemplate,
   Maximize2,
+  Moon,
   Plus,
   Redo2,
   SlidersHorizontal,
+  Sun,
   Undo2,
 } from "lucide-react";
 import { cn } from "cn";
@@ -34,6 +36,8 @@ interface EditorLeftRailProps {
   onRedo: () => void;
   viewMode: "visual" | "markdown";
   onToggleViewMode: () => void;
+  githubTheme: "light" | "dark";
+  onToggleGithubTheme: () => void;
   copied: boolean;
   onCopyMarkdown: () => void;
   onOpenFullscreen: () => void;
@@ -96,6 +100,8 @@ export function EditorLeftRail({
   onRedo,
   viewMode,
   onToggleViewMode,
+  githubTheme,
+  onToggleGithubTheme,
   copied,
   onCopyMarkdown,
   onOpenFullscreen,
@@ -159,6 +165,18 @@ export function EditorLeftRail({
             onClick={onToggleViewMode}
           >
             {viewMode === "visual" ? <Code2 /> : <Eye />}
+          </RailButton>
+
+          <RailButton
+            label={
+              githubTheme === "light"
+                ? "Switch README canvas to dark"
+                : "Switch README canvas to light"
+            }
+            active={githubTheme === "dark"}
+            onClick={onToggleGithubTheme}
+          >
+            {githubTheme === "light" ? <Moon /> : <Sun />}
           </RailButton>
 
           <RailButton

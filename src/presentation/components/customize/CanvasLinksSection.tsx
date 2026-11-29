@@ -25,7 +25,7 @@ interface CanvasLinksSectionProps {
   creatureConfig: CreatureConfig;
   readmeConfig: ReadmeConfig;
   activePart: string;
-  isAlignedLeft: boolean;
+  align: "left" | "center" | "right";
   onSelectLinks: () => void;
   onUpdateLinks: (nextLinks: ReadmeActionLink[]) => void;
   onHideLinks: () => void;
@@ -46,7 +46,7 @@ export const CanvasLinksSection = memo(function CanvasLinksSection({
   creatureConfig,
   readmeConfig,
   activePart,
-  isAlignedLeft,
+  align,
   onSelectLinks,
   onUpdateLinks,
   onHideLinks,
@@ -223,7 +223,11 @@ export const CanvasLinksSection = memo(function CanvasLinksSection({
       onClick={onSelectLinks}
       className={cn(
         "group relative flex cursor-pointer flex-wrap items-center gap-2 rounded-[12px] px-3 py-2.5 transition-colors duration-150",
-        isAlignedLeft ? "justify-start" : "justify-center",
+        align === "left"
+          ? "justify-start"
+          : align === "right"
+            ? "justify-end"
+            : "justify-center",
         activePart === "links"
           ? "bg-[var(--gh-surface)]/55"
           : "hover:bg-[var(--gh-surface)]/30"

@@ -41,6 +41,7 @@ import {
   List,
   ListOrdered,
   MapPin,
+  Moon,
   Pilcrow,
   Plus,
   Quote,
@@ -49,6 +50,7 @@ import {
   Smile,
   Sparkles,
   Strikethrough,
+  Sun,
   Table2,
   Underline as UnderlineIcon,
   ExternalLink,
@@ -374,6 +376,7 @@ interface LiveProfileCanvasProps {
   imageUrlMap: Record<string, string>;
   activeCustomBannerAsset?: CustomImageMemoryAsset | null;
   githubTheme: "light" | "dark";
+  onGithubThemeChange?: (theme: "light" | "dark") => void;
   viewMode: CanvasViewMode;
   onViewModeChange: (mode: CanvasViewMode) => void;
   zoomMode: ReadmeZoomMode;
@@ -439,6 +442,7 @@ export const LiveProfileCanvas = forwardRef<
     imageUrlMap,
     activeCustomBannerAsset,
     githubTheme,
+    onGithubThemeChange,
     viewMode,
     onViewModeChange,
     zoomMode,
@@ -884,7 +888,6 @@ export const LiveProfileCanvas = forwardRef<
 
   const isMinimal = readmeConfig.templateId === "minimal-header";
   const isMarkerOnly = readmeConfig.templateId === "auto-evolve-block";
-  const isAlignedLeft = readmeConfig.align === "left";
   const bannerWidthPx = Math.min(
     848,
     Math.max(320, readmeConfig.imageWidth || 760)
@@ -2151,7 +2154,7 @@ export const LiveProfileCanvas = forwardRef<
                         readmeConfig={readmeConfig}
                         activePart={activePart}
                         selectedStackCardId={selectedStackCardId}
-                        isAlignedLeft={isAlignedLeft}
+                        align={readmeConfig.align}
                         onSelectGroup={(cardId) =>
                           onSelectPart("stack", cardId)
                         }
@@ -2195,7 +2198,7 @@ export const LiveProfileCanvas = forwardRef<
                         creatureConfig={creatureConfig}
                         readmeConfig={readmeConfig}
                         activePart={activePart}
-                        isAlignedLeft={isAlignedLeft}
+                        align={readmeConfig.align}
                         onSelectLinks={() => onSelectPart("links")}
                         onUpdateLinks={(nextLinks) =>
                           onUpdateReadmeField("actionLinks", nextLinks)
@@ -2517,9 +2520,47 @@ export const LiveProfileCanvas = forwardRef<
                   <span>{chars} chars</span>
                   <span>{linesCount} lines</span>
                 </div>
-                <span className="hidden sm:inline">
-                  Type <kbd className="studio-mono rounded bg-[var(--surface)] px-1.5 py-0.5 text-[10px]">/</kbd> for blocks or drag section handles to reorder
-                </span>
+                <div className="flex flex-wrap items-center gap-3">
+                  {onGithubThemeChange && (
+                    <div
+                      role="group"
+                      aria-label="README canvas theme"
+                      className="inline-flex items-center gap-0.5 rounded-full border border-[var(--line)] bg-[var(--surface)] p-0.5"
+                    >
+                      <button
+                        type="button"
+                        aria-pressed={githubTheme === "light"}
+                        onClick={() => onGithubThemeChange("light")}
+                        className={cn(
+                          "inline-flex h-6 cursor-pointer items-center gap-1 rounded-full px-2.5 text-[11px] font-medium transition-colors",
+                          githubTheme === "light"
+                            ? "bg-[var(--primary)] text-[var(--on-primary)]"
+                            : "text-[var(--text-2)] hover:text-[var(--text)]"
+                        )}
+                      >
+                        <Sun className="size-3" />
+                        <span>Light</span>
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={githubTheme === "dark"}
+                        onClick={() => onGithubThemeChange("dark")}
+                        className={cn(
+                          "inline-flex h-6 cursor-pointer items-center gap-1 rounded-full px-2.5 text-[11px] font-medium transition-colors",
+                          githubTheme === "dark"
+                            ? "bg-[var(--primary)] text-[var(--on-primary)]"
+                            : "text-[var(--text-2)] hover:text-[var(--text)]"
+                        )}
+                      >
+                        <Moon className="size-3" />
+                        <span>Dark</span>
+                      </button>
+                    </div>
+                  )}
+                  <span className="hidden sm:inline">
+                    Type <kbd className="studio-mono rounded bg-[var(--surface)] px-1.5 py-0.5 text-[10px]">/</kbd> for blocks or drag section handles to reorder
+                  </span>
+                </div>
               </div>
             </>
           )}
