@@ -63,6 +63,7 @@ export const CanvasTerminalCardSection = memo(function CanvasTerminalCardSection
         lightVal: terminalConfig.lightColors.value,
         creature: creatureConfig.creature,
         view: creatureConfig.view,
+        animationSpeed: creatureConfig.animationSpeed,
         colors: creatureConfig.colors,
         colorMode: creatureConfig.colorMode,
         langKey: creatureConfig.languages.map((l) => l.name).join(","),

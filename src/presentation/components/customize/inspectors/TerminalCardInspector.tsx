@@ -494,20 +494,39 @@ export function TerminalCardInspector({
             </div>
           )}
 
-          <StudioSliderField
-            label="Panel width"
-            value={cfg.imageWidth}
-            min={180}
-            max={340}
-            step={5}
-            unit="px"
-            onChange={(imageWidth) =>
-              onUpdateTerminalCard(
-                (prev) => ({ ...prev, imageWidth }),
-                "terminal:imageWidth"
-              )
-            }
-          />
+          <div className="flex items-start gap-2">
+            <div className="min-w-0 flex-1">
+              <StudioSliderField
+                label="Panel width"
+                value={cfg.imageWidth}
+                min={180}
+                max={340}
+                step={5}
+                unit="px"
+                onChange={(imageWidth) =>
+                  onUpdateTerminalCard(
+                    (prev) => ({ ...prev, imageWidth }),
+                    "terminal:imageWidth"
+                  )
+                }
+              />
+            </div>
+            <button
+              type="button"
+              disabled={cfg.imageWidth === DEFAULT_TERMINAL_CARD_CONFIG.imageWidth}
+              onClick={() =>
+                onUpdateTerminalCard((prev) => ({
+                  ...prev,
+                  imageWidth: DEFAULT_TERMINAL_CARD_CONFIG.imageWidth,
+                }))
+              }
+              aria-label="Reset panel width to default"
+              title="Reset to default box width (269px)"
+              className="mt-0.5 flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-[8px] border border-[var(--line)] bg-[var(--surface-2)] text-[var(--text-2)] transition-colors hover:bg-[var(--surface-3)] hover:text-[var(--text)] disabled:cursor-default disabled:opacity-35"
+            >
+              <RotateCcw className="size-3.5" />
+            </button>
+          </div>
         </div>
       </StudioAccordionCard>
 

@@ -1,6 +1,7 @@
 import {
   LOGICAL_HEIGHT,
   LOGICAL_WIDTH,
+  getLoopDurationMs,
   recolorSpriteRgba,
   renderCreatureFrameRgba,
 } from "@/domain/creature/animationEngine";
@@ -11,7 +12,13 @@ import {
   computeTerminalCardLayout,
   resolveTerminalCardConfig,
 } from "@/domain/profile/terminalCardSvg";
+import { blobToBase64 } from "@/infrastructure/browser/downloadAdapter";
 import { loadCreatureSprite } from "@/infrastructure/browser/spriteLoader";
+import {
+  assembleAnimatedWebP,
+  extractSingleWebPFrame,
+  type ParsedWebPFrame,
+} from "@/infrastructure/browser/webpEncoder";
 import type { GitHubProfileSnapshot } from "@/infrastructure/github/githubClient";
 
 const ASCII_RAMP = " .:-=+*#%@";
@@ -137,29 +144,32 @@ export async function renderTerminalCardMediaDataUri(
   const ctx = outCanvas.getContext("2d");
   if (!ctx) return null;
 
-  // 1. System creature source: tight opaque bounding box centered in panel with rotate & flip
+  // 1. System creature source: animated multi-frame WebP loop centered on union bounding box with rotate & flip
   if (cfg.mediaSource === "creature") {
     try {
       const sprite = await loadCreatureSprite(
         getSpriteKey(creatureConfig.creature, creatureConfig.view)
       );
       const recolored = recolorSpriteRgba(sprite, creatureConfig);
-      const frameRgba = renderCreatureFrameRgba(recolored, creatureConfig, 0, {
-        skipHud: true,
-      });
 
+      // Find union opaque bounding box across key animation phases so swimming stays centered & unclipped
       let minX = LOGICAL_WIDTH;
       let maxX = -1;
       let minY = LOGICAL_HEIGHT;
       let maxY = -1;
-      for (let y = 0; y < LOGICAL_HEIGHT; y++) {
-        for (let x = 0; x < LOGICAL_WIDTH; x++) {
-          const a = frameRgba[(y * LOGICAL_WIDTH + x) * 4 + 3];
-          if (a > 24) {
-            if (x < minX) minX = x;
-            if (x > maxX) maxX = x;
-            if (y < minY) minY = y;
-            if (y > maxY) maxY = y;
+      for (const phase of [0, 0.25, 0.5, 0.75]) {
+        const probeRgba = renderCreatureFrameRgba(recolored, creatureConfig, phase, {
+          skipHud: true,
+        });
+        for (let y = 0; y < LOGICAL_HEIGHT; y++) {
+          for (let x = 0; x < LOGICAL_WIDTH; x++) {
+            const a = probeRgba[(y * LOGICAL_WIDTH + x) * 4 + 3];
+            if (a > 24) {
+              if (x < minX) minX = x;
+              if (x > maxX) maxX = x;
+              if (y < minY) minY = y;
+              if (y > maxY) maxY = y;
+            }
           }
         }
       }
@@ -179,44 +189,110 @@ export async function renderTerminalCardMediaDataUri(
       const lctx = logicalCanvas.getContext("2d");
       if (!lctx) return null;
       const imgData = lctx.createImageData(LOGICAL_WIDTH, LOGICAL_HEIGHT);
-      imgData.data.set(frameRgba);
-      lctx.putImageData(imgData, 0, 0);
 
       const cropCanvas = document.createElement("canvas");
       cropCanvas.width = bboxW;
       cropCanvas.height = bboxH;
       const cctx = cropCanvas.getContext("2d");
       if (!cctx) return null;
-      cctx.drawImage(logicalCanvas, minX, minY, bboxW, bboxH, 0, 0, bboxW, bboxH);
 
-      ctx.fillStyle = colors.bg;
-      ctx.fillRect(0, 0, outW, outH);
+      const animW = Math.round(slotW * 1.5);
+      const animH = Math.round(slotH * 1.5);
+      const animCanvas = document.createElement("canvas");
+      animCanvas.width = animW;
+      animCanvas.height = animH;
+      const animCtx = animCanvas.getContext("2d");
+      if (!animCtx) return null;
 
       const rad = (cfg.creatureRotation * Math.PI) / 180;
       const absCos = Math.abs(Math.cos(rad));
       const absSin = Math.abs(Math.sin(rad));
       const rotW = bboxW * absCos + bboxH * absSin;
       const rotH = bboxW * absSin + bboxH * absCos;
-      const fitScale = Math.min((outW * 0.86) / rotW, (outH * 0.86) / rotH);
 
-      ctx.save();
-      ctx.translate(outW / 2, outH / 2);
-      ctx.rotate(rad);
-      ctx.scale(cfg.creatureFlipX ? -1 : 1, cfg.creatureFlipY ? -1 : 1);
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(
-        cropCanvas,
-        (-bboxW * fitScale) / 2,
-        (-bboxH * fitScale) / 2,
-        bboxW * fitScale,
-        bboxH * fitScale
-      );
-      ctx.restore();
+      const drawPhaseCentered = (
+        targetCtx: CanvasRenderingContext2D,
+        targetW: number,
+        targetH: number,
+        phase: number
+      ) => {
+        const frameRgba = renderCreatureFrameRgba(
+          recolored,
+          creatureConfig,
+          phase,
+          { skipHud: true }
+        );
+        imgData.data.set(frameRgba);
+        lctx.putImageData(imgData, 0, 0);
+        cctx.clearRect(0, 0, bboxW, bboxH);
+        cctx.drawImage(
+          logicalCanvas,
+          minX,
+          minY,
+          bboxW,
+          bboxH,
+          0,
+          0,
+          bboxW,
+          bboxH
+        );
 
-      const webp = outCanvas.toDataURL("image/webp", 0.92);
-      return webp.startsWith("data:image/webp")
-        ? webp
-        : outCanvas.toDataURL("image/png");
+        const fitScale = Math.min((targetW * 0.86) / rotW, (targetH * 0.86) / rotH);
+        targetCtx.fillStyle = colors.bg;
+        targetCtx.fillRect(0, 0, targetW, targetH);
+        targetCtx.save();
+        targetCtx.translate(targetW / 2, targetH / 2);
+        targetCtx.rotate(rad);
+        targetCtx.scale(cfg.creatureFlipX ? -1 : 1, cfg.creatureFlipY ? -1 : 1);
+        targetCtx.imageSmoothingEnabled = false;
+        targetCtx.drawImage(
+          cropCanvas,
+          (-bboxW * fitScale) / 2,
+          (-bboxH * fitScale) / 2,
+          bboxW * fitScale,
+          bboxH * fitScale
+        );
+        targetCtx.restore();
+      };
+
+      try {
+        const frameCount = 16;
+        const durationMs = getLoopDurationMs(creatureConfig.animationSpeed);
+        const frameDelayMs = Math.max(24, Math.round(durationMs / frameCount));
+        const parsedFrames: ParsedWebPFrame[] = [];
+
+        for (let i = 0; i < frameCount; i++) {
+          drawPhaseCentered(animCtx, animW, animH, i / frameCount);
+          const frameBlob = await new Promise<Blob>((resolve, reject) => {
+            animCanvas.toBlob(
+              (b) =>
+                b ? resolve(b) : reject(new Error("WebP frame encoding failed.")),
+              "image/webp",
+              0.9
+            );
+          });
+          const buf = new Uint8Array(await frameBlob.arrayBuffer());
+          parsedFrames.push(extractSingleWebPFrame(buf));
+        }
+
+        const webpBytes = assembleAnimatedWebP(
+          animW,
+          animH,
+          parsedFrames,
+          frameDelayMs
+        );
+        const animBlob = new Blob([new Uint8Array(webpBytes)], {
+          type: "image/webp",
+        });
+        const b64 = await blobToBase64(animBlob);
+        return `data:image/webp;base64,${b64}`;
+      } catch {
+        drawPhaseCentered(ctx, outW, outH, 0);
+        const webp = outCanvas.toDataURL("image/webp", 0.92);
+        return webp.startsWith("data:image/webp")
+          ? webp
+          : outCanvas.toDataURL("image/png");
+      }
     } catch {
       return null;
     }
