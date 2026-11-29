@@ -46,6 +46,9 @@ export function RightSidebarContent({
   onCollapse,
 }: RightSidebarContentProps) {
   const meta = getPartMeta(activePart);
+  const isTerminal = activePart === "terminal";
+  const effectiveTab: RightSidebarTab =
+    isTerminal && activeTab === "format" ? "part" : activeTab;
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
@@ -54,13 +57,20 @@ export function RightSidebarContent({
           <StudioSegmentedControl<RightSidebarTab>
             ariaLabel="Inspector tab"
             size="sm"
-            value={activeTab}
+            value={effectiveTab}
             onChange={onTabChange}
-            options={[
-              { value: "part", label: "Edit" },
-              { value: "format", label: "Format" },
-              { value: "page", label: "Page" },
-            ]}
+            options={
+              isTerminal
+                ? [
+                    { value: "part", label: "Edit" },
+                    { value: "page", label: "Page" },
+                  ]
+                : [
+                    { value: "part", label: "Edit" },
+                    { value: "format", label: "Format" },
+                    { value: "page", label: "Page" },
+                  ]
+            }
           />
         </div>
 
@@ -77,7 +87,7 @@ export function RightSidebarContent({
         )}
       </div>
 
-      {activeTab === "part" && (
+      {effectiveTab === "part" && (
         <div className="shrink-0 px-5 pt-4 pb-2">
           <h2 className="text-[16px] leading-6 font-semibold tracking-[-0.02em] text-[var(--text)]">
             {meta.label}
@@ -89,12 +99,12 @@ export function RightSidebarContent({
       )}
 
       <div className="min-h-0 flex-1 overflow-y-auto px-5 py-3">
-        {activeTab === "part" && partContent}
-        {activeTab === "format" && formatContent}
-        {activeTab === "page" && pageContent}
+        {effectiveTab === "part" && partContent}
+        {effectiveTab === "format" && formatContent}
+        {effectiveTab === "page" && pageContent}
       </div>
 
-      {activeTab === "part" && (
+      {effectiveTab === "part" && (
         <div className="shrink-0 border-t border-[var(--line)] bg-[var(--surface-2)]/60 px-5 py-3.5">
           <StudioButton
             variant="primary"

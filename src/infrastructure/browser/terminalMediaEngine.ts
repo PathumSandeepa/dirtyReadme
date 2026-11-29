@@ -7,8 +7,12 @@ import {
 import type { CreatureConfig } from "@/domain/creature/entities";
 import { getSpriteKey } from "@/domain/creature/services";
 import type { TerminalCardConfig } from "@/domain/profile/entities";
-import { resolveTerminalCardConfig } from "@/domain/profile/terminalCardSvg";
+import {
+  computeTerminalCardLayout,
+  resolveTerminalCardConfig,
+} from "@/domain/profile/terminalCardSvg";
 import { loadCreatureSprite } from "@/infrastructure/browser/spriteLoader";
+import type { GitHubProfileSnapshot } from "@/infrastructure/github/githubClient";
 
 const ASCII_RAMP = " .:-=+*#%@";
 
@@ -34,7 +38,7 @@ function getRelativeLuminance(hex: string): number {
 /** Converts an uploaded local image file into a compact data URL sized cleanly for in-SVG embedding. */
 export async function fileToOptimizedDataUrl(
   file: File,
-  maxDim = 640
+  maxDim = 960
 ): Promise<string> {
   const objectUrl = URL.createObjectURL(file);
   try {
@@ -48,7 +52,7 @@ export async function fileToOptimizedDataUrl(
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("Canvas context unavailable.");
     ctx.drawImage(img, 0, 0, w, h);
-    const webpUrl = canvas.toDataURL("image/webp", 0.85);
+    const webpUrl = canvas.toDataURL("image/webp", 0.9);
     if (webpUrl.startsWith("data:image/webp")) {
       return webpUrl;
     }
@@ -56,6 +60,34 @@ export async function fileToOptimizedDataUrl(
   } finally {
     URL.revokeObjectURL(objectUrl);
   }
+}
+
+/** Crops an image source using exact pixel coordinates from the crop modal. */
+export async function cropImageToDataUrl(
+  sourceDataUrl: string,
+  area: { x: number; y: number; width: number; height: number },
+  maxDim = 640
+): Promise<string> {
+  const img = await loadImageElement(sourceDataUrl);
+  const sw = Math.max(1, Math.round(area.width));
+  const sh = Math.max(1, Math.round(area.height));
+  const sx = Math.max(0, Math.round(area.x));
+  const sy = Math.max(0, Math.round(area.y));
+  const scale = Math.min(1, maxDim / Math.max(sw, sh));
+  const outW = Math.max(1, Math.round(sw * scale));
+  const outH = Math.max(1, Math.round(sh * scale));
+
+  const canvas = document.createElement("canvas");
+  canvas.width = outW;
+  canvas.height = outH;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Canvas context unavailable.");
+  ctx.drawImage(img, sx, sy, sw, sh, 0, 0, outW, outH);
+
+  const webp = canvas.toDataURL("image/webp", 0.88);
+  return webp.startsWith("data:image/webp")
+    ? webp
+    : canvas.toDataURL("image/png");
 }
 
 function drawCoverImage(
@@ -85,19 +117,17 @@ function drawCoverImage(
 export async function renderTerminalCardMediaDataUri(
   rawConfig: Partial<TerminalCardConfig> | null | undefined,
   creatureConfig: CreatureConfig,
-  theme: "dark" | "light"
+  theme: "dark" | "light",
+  snapshot: GitHubProfileSnapshot | null = null
 ): Promise<string | null> {
   if (typeof document === "undefined") return null;
 
   const cfg = resolveTerminalCardConfig(rawConfig);
   const colors = theme === "dark" ? cfg.darkColors : cfg.lightColors;
+  const layout = computeTerminalCardLayout(cfg, creatureConfig, snapshot);
 
-  const baseHeight = Math.max(
-    352,
-    cfg.rows.filter((r) => r.kind !== "spacer").length * cfg.lineHeight + 52
-  );
-  const slotW = cfg.imageWidth;
-  const slotH = Math.max(352, baseHeight);
+  const slotW = layout.imgWidth;
+  const slotH = layout.imgHeight;
   const outW = slotW * 2;
   const outH = slotH * 2;
 
@@ -107,7 +137,7 @@ export async function renderTerminalCardMediaDataUri(
   const ctx = outCanvas.getContext("2d");
   if (!ctx) return null;
 
-  // 1. System creature source with free 360-degree rotation and optional horizontal flip
+  // 1. System creature source: tight opaque bounding box centered in panel with rotate & flip
   if (cfg.mediaSource === "creature") {
     try {
       const sprite = await loadCreatureSprite(
@@ -118,6 +148,31 @@ export async function renderTerminalCardMediaDataUri(
         skipHud: true,
       });
 
+      let minX = LOGICAL_WIDTH;
+      let maxX = -1;
+      let minY = LOGICAL_HEIGHT;
+      let maxY = -1;
+      for (let y = 0; y < LOGICAL_HEIGHT; y++) {
+        for (let x = 0; x < LOGICAL_WIDTH; x++) {
+          const a = frameRgba[(y * LOGICAL_WIDTH + x) * 4 + 3];
+          if (a > 24) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+      if (maxX < minX || maxY < minY) {
+        minX = 0;
+        minY = 0;
+        maxX = LOGICAL_WIDTH - 1;
+        maxY = LOGICAL_HEIGHT - 1;
+      }
+
+      const bboxW = maxX - minX + 1;
+      const bboxH = maxY - minY + 1;
+
       const logicalCanvas = document.createElement("canvas");
       logicalCanvas.width = LOGICAL_WIDTH;
       logicalCanvas.height = LOGICAL_HEIGHT;
@@ -127,27 +182,34 @@ export async function renderTerminalCardMediaDataUri(
       imgData.data.set(frameRgba);
       lctx.putImageData(imgData, 0, 0);
 
+      const cropCanvas = document.createElement("canvas");
+      cropCanvas.width = bboxW;
+      cropCanvas.height = bboxH;
+      const cctx = cropCanvas.getContext("2d");
+      if (!cctx) return null;
+      cctx.drawImage(logicalCanvas, minX, minY, bboxW, bboxH, 0, 0, bboxW, bboxH);
+
       ctx.fillStyle = colors.bg;
       ctx.fillRect(0, 0, outW, outH);
 
       const rad = (cfg.creatureRotation * Math.PI) / 180;
       const absCos = Math.abs(Math.cos(rad));
       const absSin = Math.abs(Math.sin(rad));
-      const rotW = LOGICAL_WIDTH * absCos + LOGICAL_HEIGHT * absSin;
-      const rotH = LOGICAL_WIDTH * absSin + LOGICAL_HEIGHT * absCos;
-      const fitScale = Math.min(outW / rotW, outH / rotH) * 1.12;
+      const rotW = bboxW * absCos + bboxH * absSin;
+      const rotH = bboxW * absSin + bboxH * absCos;
+      const fitScale = Math.min((outW * 0.86) / rotW, (outH * 0.86) / rotH);
 
       ctx.save();
       ctx.translate(outW / 2, outH / 2);
       ctx.rotate(rad);
-      ctx.scale(cfg.creatureFlipX ? -1 : 1, 1);
+      ctx.scale(cfg.creatureFlipX ? -1 : 1, cfg.creatureFlipY ? -1 : 1);
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(
-        logicalCanvas,
-        (-LOGICAL_WIDTH * fitScale) / 2,
-        (-LOGICAL_HEIGHT * fitScale) / 2,
-        LOGICAL_WIDTH * fitScale,
-        LOGICAL_HEIGHT * fitScale
+        cropCanvas,
+        (-bboxW * fitScale) / 2,
+        (-bboxH * fitScale) / 2,
+        bboxW * fitScale,
+        bboxH * fitScale
       );
       ctx.restore();
 
@@ -180,42 +242,61 @@ export async function renderTerminalCardMediaDataUri(
       : outCanvas.toDataURL("image/png");
   }
 
-  // ASCII Portrait conversion matching sanszerif style
+  // ASCII Portrait conversion: draw with exact cover-crop dimensions first so aspect ratio matches Original 1:1
   const asciiBg = colors.bg;
   const bgLum = getRelativeLuminance(asciiBg);
   const isLightSurface = bgLum >= 0.5;
 
-  const cols = 56;
-  const rows = Math.max(36, Math.round((cols * slotH) / slotW * 0.56));
+  const coverCanvas = document.createElement("canvas");
+  coverCanvas.width = outW;
+  coverCanvas.height = outH;
+  const coverCtx = coverCanvas.getContext("2d", { willReadFrequently: true });
+  if (!coverCtx) return null;
+  drawCoverImage(coverCtx, img, outW, outH);
+  const coverPixels = coverCtx.getImageData(0, 0, outW, outH).data;
 
-  const sampleCanvas = document.createElement("canvas");
-  sampleCanvas.width = cols;
-  sampleCanvas.height = rows;
-  const sctx = sampleCanvas.getContext("2d", { willReadFrequently: true });
-  if (!sctx) return null;
-  drawCoverImage(sctx, img, cols, rows);
+  const cols = Math.max(38, Math.round(slotW / 4.6));
+  const cellW = outW / cols;
+  const cellH = cellW * 1.72;
+  const rows = Math.max(24, Math.floor(outH / cellH));
+  const adjustedCellH = outH / rows;
 
-  const pixels = sctx.getImageData(0, 0, cols, rows).data;
+  const lums = new Float32Array(cols * rows);
+  const cellRgb = new Uint8Array(cols * rows * 3);
   let minLum = 255;
   let maxLum = 0;
-  const lums = new Float32Array(cols * rows);
-  for (let i = 0; i < cols * rows; i++) {
-    const r = pixels[i * 4];
-    const g = pixels[i * 4 + 1];
-    const b = pixels[i * 4 + 2];
-    const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    lums[i] = lum;
-    if (lum < minLum) minLum = lum;
-    if (lum > maxLum) maxLum = lum;
+
+  for (let row = 0; row < rows; row++) {
+    const py = Math.min(
+      outH - 1,
+      Math.max(0, Math.floor((row + 0.5) * adjustedCellH))
+    );
+    for (let col = 0; col < cols; col++) {
+      const px = Math.min(
+        outW - 1,
+        Math.max(0, Math.floor((col + 0.5) * cellW))
+      );
+      const srcIdx = (py * outW + px) * 4;
+      const r = coverPixels[srcIdx];
+      const g = coverPixels[srcIdx + 1];
+      const b = coverPixels[srcIdx + 2];
+      const cellIdx = row * cols + col;
+      cellRgb[cellIdx * 3] = r;
+      cellRgb[cellIdx * 3 + 1] = g;
+      cellRgb[cellIdx * 3 + 2] = b;
+
+      const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      lums[cellIdx] = lum;
+      if (lum < minLum) minLum = lum;
+      if (lum > maxLum) maxLum = lum;
+    }
   }
   const lumSpan = Math.max(24, maxLum - minLum);
 
   ctx.fillStyle = asciiBg;
   ctx.fillRect(0, 0, outW, outH);
 
-  const cellW = outW / cols;
-  const cellH = outH / rows;
-  const glyphSize = Math.max(7, cellH * 1.08);
+  const glyphSize = Math.max(7, adjustedCellH * 1.06);
   ctx.font = `600 ${glyphSize.toFixed(1)}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
   ctx.textBaseline = "top";
   ctx.textAlign = "left";
@@ -233,10 +314,9 @@ export async function renderTerminalCardMediaDataUri(
       if (ch === " ") continue;
 
       if (cfg.asciiColorMode === "tinted") {
-        const p = idx * 4;
-        let r = pixels[p];
-        let g = pixels[p + 1];
-        let b = pixels[p + 2];
+        let r = cellRgb[idx * 3];
+        let g = cellRgb[idx * 3 + 1];
+        let b = cellRgb[idx * 3 + 2];
         if (!isLightSurface) {
           r = Math.min(255, Math.round(r * 0.85 + 45));
           g = Math.min(255, Math.round(g * 0.85 + 45));
@@ -251,7 +331,7 @@ export async function renderTerminalCardMediaDataUri(
         ctx.fillStyle = colors.value;
       }
 
-      ctx.fillText(ch, col * cellW, row * cellH);
+      ctx.fillText(ch, col * cellW, row * adjustedCellH);
     }
   }
 

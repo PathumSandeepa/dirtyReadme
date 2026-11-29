@@ -12,8 +12,10 @@ import { StudioField, StudioInput } from "../../studio/ui/StudioInput";
 import { StudioSegmentedControl } from "../../studio/ui/StudioSegmentedControl";
 import { StudioSliderField } from "../../studio/ui/StudioSliderField";
 import { StudioSwitchRow } from "../../studio/ui/StudioSwitchRow";
+import type { CustomizePartId } from "./customizeTypes";
 
 interface PagePanelProps {
+  activePart?: CustomizePartId;
   readmeConfig: ReadmeConfig;
   githubTheme: "light" | "dark";
   onGithubThemeChange: (theme: "light" | "dark") => void;
@@ -24,6 +26,7 @@ interface PagePanelProps {
 }
 
 export function PagePanel({
+  activePart,
   readmeConfig,
   githubTheme,
   onGithubThemeChange,
@@ -53,23 +56,25 @@ export function PagePanel({
         />
       </div>
 
-      {/* Badges and links alignment */}
-      <div className="flex flex-col gap-2 rounded-[16px] border border-[var(--line)] bg-[var(--surface-2)]/70 p-3.5">
-        <span className="text-[13px] font-semibold text-[var(--text)]">
-          Badges and links alignment
-        </span>
-        <StudioSegmentedControl<"left" | "center" | "right">
-          ariaLabel="Badges and links alignment"
-          size="sm"
-          value={readmeConfig.align}
-          onChange={(val) => onUpdateReadmeField("align", val)}
-          options={[
-            { value: "left", label: "Left", icon: <AlignLeft /> },
-            { value: "center", label: "Center", icon: <AlignCenter /> },
-            { value: "right", label: "Right", icon: <AlignRight /> },
-          ]}
-        />
-      </div>
+      {/* Badges and links alignment (hidden when editing Terminal Card) */}
+      {activePart !== "terminal" && (
+        <div className="flex flex-col gap-2 rounded-[16px] border border-[var(--line)] bg-[var(--surface-2)]/70 p-3.5">
+          <span className="text-[13px] font-semibold text-[var(--text)]">
+            Badges and links alignment
+          </span>
+          <StudioSegmentedControl<"left" | "center" | "right">
+            ariaLabel="Badges and links alignment"
+            size="sm"
+            value={readmeConfig.align}
+            onChange={(val) => onUpdateReadmeField("align", val)}
+            options={[
+              { value: "left", label: "Left", icon: <AlignLeft /> },
+              { value: "center", label: "Center", icon: <AlignCenter /> },
+              { value: "right", label: "Right", icon: <AlignRight /> },
+            ]}
+          />
+        </div>
+      )}
 
       {/* Creature banner width (shown only when a creature or custom banner is visible) */}
       {readmeConfig.showCreatureBanner !== false && (

@@ -211,7 +211,11 @@ export function generateCreatureConfigJson(
         showLinksRow: readmeConfig.showLinksRow,
         showCreatureBanner: readmeConfig.showCreatureBanner,
         terminalCard: readmeConfig.terminalCard
-          ? { ...readmeConfig.terminalCard, imageDataUrl: null }
+          ? {
+              ...readmeConfig.terminalCard,
+              imageDataUrl: null,
+              imageSourceDataUrl: null,
+            }
           : undefined,
       },
     },

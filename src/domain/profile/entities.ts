@@ -45,11 +45,13 @@ export interface TerminalCardConfig {
   mediaSource: TerminalCardMediaSource;
   imageStyle: TerminalCardImageStyle;
   imageDataUrl: string | null;
+  imageSourceDataUrl?: string | null;
   imageWidth: number;
   imageRadius: number;
   asciiColorMode: "tinted" | "mono";
   creatureRotation: number;
   creatureFlipX: boolean;
+  creatureFlipY?: boolean;
   headerText: string;
   fontFamily: string;
   fontSize: number;
@@ -332,11 +334,13 @@ export const DEFAULT_TERMINAL_CARD_CONFIG: TerminalCardConfig = {
   mediaSource: "image",
   imageStyle: "ascii",
   imageDataUrl: null,
+  imageSourceDataUrl: null,
   imageWidth: 269,
   imageRadius: 4,
   asciiColorMode: "tinted",
   creatureRotation: 0,
   creatureFlipX: false,
+  creatureFlipY: false,
   headerText: "{{USERNAME}}@github",
   fontFamily: TERMINAL_CARD_FONT_OPTIONS[0].value,
   fontSize: 12.5,

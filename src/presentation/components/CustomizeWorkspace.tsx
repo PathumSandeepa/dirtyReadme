@@ -555,9 +555,9 @@ export function CustomizeWorkspace({
           snapshot={snapshot}
           githubTheme={githubTheme}
           onGithubThemeChange={handleGithubThemeChange}
+          onSelectCreature={onSelectCreature}
           onUpdateTerminalCard={onUpdateTerminalCard}
           onUseAsFullReadme={onUseTerminalCardAsFullReadme}
-          onJumpToCreature={() => handleSelectPart("creature")}
         />
       )}
     </>
@@ -613,6 +613,7 @@ export function CustomizeWorkspace({
 
   const pageContent = (
     <PagePanel
+      activePart={activePart}
       readmeConfig={readmeConfig}
       githubTheme={githubTheme}
       onGithubThemeChange={handleGithubThemeChange}

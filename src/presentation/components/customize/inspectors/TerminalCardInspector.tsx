@@ -1,24 +1,27 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
+  Crop,
   Download,
+  FlipHorizontal2,
+  FlipVertical2,
   Image as ImageIcon,
   LayoutPanelLeft,
-  LayoutPanelTop,
   Palette,
   Plus,
   RefreshCw,
   RotateCcw,
+  RotateCw,
   Sparkles,
   Trash2,
   Type,
   Upload,
 } from "lucide-react";
 import { cn } from "cn";
-import type { CreatureConfig } from "@/domain/creature/entities";
+import type { CreatureConfig, CreatureId } from "@/domain/creature/entities";
 import {
   DEFAULT_TERMINAL_CARD_CONFIG,
   TERMINAL_CARD_COLOR_PRESETS,
@@ -29,6 +32,7 @@ import {
 } from "@/domain/profile/entities";
 import {
   buildTerminalCardSvg,
+  computeTerminalCardLayout,
   resolveTerminalCardConfig,
 } from "@/domain/profile/terminalCardSvg";
 import { downloadTextFile } from "@/infrastructure/browser/downloadAdapter";
@@ -43,7 +47,7 @@ import { StudioColorSwatch } from "../../../studio/ui/StudioColorSwatch";
 import { StudioField, StudioInput } from "../../../studio/ui/StudioInput";
 import { StudioSegmentedControl } from "../../../studio/ui/StudioSegmentedControl";
 import { StudioSliderField } from "../../../studio/ui/StudioSliderField";
-import { StudioSwitchRow } from "../../../studio/ui/StudioSwitchRow";
+import { TerminalImageCropDialog } from "../TerminalImageCropDialog";
 
 interface TerminalCardInspectorProps {
   creatureConfig: CreatureConfig;
@@ -51,12 +55,12 @@ interface TerminalCardInspectorProps {
   snapshot: GitHubProfileSnapshot | null;
   githubTheme: "light" | "dark";
   onGithubThemeChange: (theme: "light" | "dark") => void;
+  onSelectCreature: (creature: CreatureId) => void;
   onUpdateTerminalCard: (
     updater: (prev: TerminalCardConfig) => TerminalCardConfig,
     coalesceKey?: string
   ) => void;
   onUseAsFullReadme: () => void;
-  onJumpToCreature: () => void;
 }
 
 export function TerminalCardInspector({
@@ -65,17 +69,24 @@ export function TerminalCardInspector({
   snapshot,
   githubTheme,
   onGithubThemeChange,
+  onSelectCreature,
   onUpdateTerminalCard,
   onUseAsFullReadme,
-  onJumpToCreature,
 }: TerminalCardInspectorProps) {
   const cfg = resolveTerminalCardConfig(terminalCard);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [editColorTheme, setEditColorTheme] = useState<"dark" | "light">(
     githubTheme
   );
+  const [cropOpen, setCropOpen] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [exportBusy, setExportBusy] = useState<"dark" | "light" | null>(null);
+
+  const layout = useMemo(
+    () => computeTerminalCardLayout(cfg, creatureConfig, snapshot),
+    [cfg, creatureConfig, snapshot]
+  );
+  const mediaAspect = layout.imgWidth / Math.max(200, layout.imgHeight);
 
   const activeColors: TerminalCardThemeColors =
     editColorTheme === "dark" ? cfg.darkColors : cfg.lightColors;
@@ -110,8 +121,10 @@ export function TerminalCardInspector({
         ...prev,
         enabled: true,
         mediaSource: "image",
+        imageSourceDataUrl: dataUrl,
         imageDataUrl: dataUrl,
       }));
+      setCropOpen(true);
     } catch (err) {
       setUploadError(
         err instanceof Error ? err.message : "Could not read selected image."
@@ -205,7 +218,8 @@ export function TerminalCardInspector({
       const mediaUri = await renderTerminalCardMediaDataUri(
         cfg,
         creatureConfig,
-        theme
+        theme,
+        snapshot
       );
       const svg = buildTerminalCardSvg(
         cfg,
@@ -220,68 +234,58 @@ export function TerminalCardInspector({
     }
   };
 
+  const cropSource = cfg.imageSourceDataUrl || cfg.imageDataUrl;
+
   return (
     <div className="flex flex-col gap-3">
-      {/* 1. MEDIA & LAYOUT (Open by default) */}
+      {/* 1. MEDIA & POSITION (Open by default) */}
       <StudioAccordionCard
-        title="Media & Layout"
-        subtitle="Image or creature side, style & rotation"
+        title="Media & Position"
+        subtitle="Image or creature side, crop & orientation"
         icon={<LayoutPanelLeft className="size-4" />}
         defaultOpen
       >
         <div className="flex flex-col gap-3.5">
-          <StudioSwitchRow
-            id="terminal-card-enabled"
-            checked={cfg.enabled}
-            onCheckedChange={(checked) =>
-              onUpdateTerminalCard((prev) => ({ ...prev, enabled: checked }))
-            }
-            label="Show terminal card"
-            description="Renders dark & light SVG cards on GitHub."
-          />
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-1.5">
+              <span className="text-[12px] font-semibold text-[var(--text-2)]">
+                Position
+              </span>
+              <StudioSegmentedControl<"left" | "right">
+                ariaLabel="Terminal card media position"
+                size="sm"
+                value={cfg.mediaSide}
+                onChange={(mediaSide) =>
+                  onUpdateTerminalCard((prev) => ({ ...prev, mediaSide }))
+                }
+                options={[
+                  { value: "left", label: "Left" },
+                  { value: "right", label: "Right" },
+                ]}
+              />
+            </div>
 
-          <div className="flex flex-col gap-1.5">
-            <span className="text-[12px] font-semibold text-[var(--text-2)]">
-              Media position
-            </span>
-            <StudioSegmentedControl<"left" | "right">
-              ariaLabel="Terminal card media position"
-              size="sm"
-              value={cfg.mediaSide}
-              onChange={(mediaSide) =>
-                onUpdateTerminalCard((prev) => ({ ...prev, mediaSide }))
-              }
-              options={[
-                { value: "left", label: "Left" },
-                { value: "right", label: "Right" },
-              ]}
-            />
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <span className="text-[12px] font-semibold text-[var(--text-2)]">
-              Visual source
-            </span>
-            <StudioSegmentedControl<"image" | "creature">
-              ariaLabel="Terminal card media source"
-              size="sm"
-              value={cfg.mediaSource}
-              onChange={(mediaSource) =>
-                onUpdateTerminalCard((prev) => ({
-                  ...prev,
-                  enabled: true,
-                  mediaSource,
-                }))
-              }
-              options={[
-                { value: "image", label: "Image", icon: <ImageIcon /> },
-                {
-                  value: "creature",
-                  label: "Creature",
-                  icon: <Sparkles />,
-                },
-              ]}
-            />
+            <div className="flex flex-col gap-1.5">
+              <span className="text-[12px] font-semibold text-[var(--text-2)]">
+                Source
+              </span>
+              <StudioSegmentedControl<"image" | "creature">
+                ariaLabel="Terminal card media source"
+                size="sm"
+                value={cfg.mediaSource}
+                onChange={(mediaSource) =>
+                  onUpdateTerminalCard((prev) => ({
+                    ...prev,
+                    enabled: true,
+                    mediaSource,
+                  }))
+                }
+                options={[
+                  { value: "image", label: "Image", icon: <ImageIcon /> },
+                  { value: "creature", label: "Creature", icon: <Sparkles /> },
+                ]}
+              />
+            </div>
           </div>
 
           {cfg.mediaSource === "image" ? (
@@ -294,12 +298,12 @@ export function TerminalCardInspector({
                 className="sr-only"
               />
 
-              <div className="flex items-center gap-2.5">
+              <div className="flex items-center gap-2">
                 {cfg.imageDataUrl && (
                   <div
                     role="img"
                     aria-label="Uploaded media thumbnail"
-                    className="h-[52px] w-[40px] shrink-0 rounded-[8px] border border-[var(--line)] bg-[var(--surface)]"
+                    className="h-12 w-9 shrink-0 rounded-[8px] border border-[var(--line)] bg-[var(--surface)]"
                     style={{
                       backgroundImage: `url("${cfg.imageDataUrl}")`,
                       backgroundSize: "cover",
@@ -314,8 +318,21 @@ export function TerminalCardInspector({
                   className="flex-1"
                 >
                   <Upload />
-                  <span>{cfg.imageDataUrl ? "Change image" : "Upload image"}</span>
+                  <span>{cfg.imageDataUrl ? "Change" : "Upload photo"}</span>
                 </StudioButton>
+
+                {cropSource && (
+                  <StudioButton
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setCropOpen(true)}
+                    aria-label="Select crop area"
+                    title="Select crop preview area"
+                  >
+                    <Crop />
+                    <span>Crop</span>
+                  </StudioButton>
+                )}
 
                 {cfg.imageDataUrl && (
                   <StudioButton
@@ -325,6 +342,7 @@ export function TerminalCardInspector({
                       onUpdateTerminalCard((prev) => ({
                         ...prev,
                         imageDataUrl: null,
+                        imageSourceDataUrl: null,
                       }))
                     }
                     aria-label="Remove uploaded image"
@@ -341,7 +359,7 @@ export function TerminalCardInspector({
 
               <div className="flex flex-col gap-1.5">
                 <span className="text-[12px] font-semibold text-[var(--text-2)]">
-                  Image style
+                  Style
                 </span>
                 <StudioSegmentedControl<"ascii" | "original">
                   ariaLabel="Terminal card image style"
@@ -352,7 +370,7 @@ export function TerminalCardInspector({
                   }
                   options={[
                     { value: "ascii", label: "ASCII art" },
-                    { value: "original", label: "Original photo" },
+                    { value: "original", label: "Original" },
                   ]}
                 />
               </div>
@@ -360,7 +378,7 @@ export function TerminalCardInspector({
               {cfg.imageStyle === "ascii" && cfg.imageDataUrl && (
                 <div className="flex flex-col gap-1.5">
                   <span className="text-[12px] font-semibold text-[var(--text-2)]">
-                    ASCII shading
+                    Shading
                   </span>
                   <StudioSegmentedControl<"tinted" | "mono">
                     ariaLabel="ASCII shading mode"
@@ -373,7 +391,7 @@ export function TerminalCardInspector({
                       }))
                     }
                     options={[
-                      { value: "tinted", label: "Tinted portrait" },
+                      { value: "tinted", label: "Tinted" },
                       { value: "mono", label: "Monochrome" },
                     ]}
                   />
@@ -382,67 +400,102 @@ export function TerminalCardInspector({
             </div>
           ) : (
             <div className="flex flex-col gap-3 rounded-[14px] border border-[var(--line)] bg-[var(--surface-2)]/60 p-3">
-              <StudioSliderField
-                label="Creature rotation"
-                value={cfg.creatureRotation}
-                min={0}
-                max={360}
-                step={5}
-                unit="°"
-                onChange={(creatureRotation) =>
-                  onUpdateTerminalCard(
-                    (prev) => ({ ...prev, creatureRotation }),
-                    "terminal:creatureRotation"
-                  )
-                }
-              />
+              <div className="flex flex-col gap-1.5">
+                <span className="text-[12px] font-semibold text-[var(--text-2)]">
+                  Species
+                </span>
+                <StudioSegmentedControl<CreatureId>
+                  ariaLabel="Terminal card creature species"
+                  size="sm"
+                  value={creatureConfig.creature}
+                  onChange={onSelectCreature}
+                  options={[
+                    { value: "tulkun", label: "Tulkun" },
+                    { value: "jellyfish", label: "Jellyfish" },
+                  ]}
+                />
+              </div>
 
-              <div className="grid grid-cols-4 gap-1.5">
-                {[0, 90, 180, 270].map((deg) => (
+              <div className="flex flex-col gap-1.5">
+                <span className="text-[12px] font-semibold text-[var(--text-2)]">
+                  Transform
+                </span>
+                <div className="grid grid-cols-4 gap-1.5">
                   <button
-                    key={deg}
                     type="button"
+                    aria-label="Rotate left 90 degrees"
+                    title="Rotate left (-90°)"
                     onClick={() =>
                       onUpdateTerminalCard((prev) => ({
                         ...prev,
-                        creatureRotation: deg,
+                        creatureRotation: (prev.creatureRotation + 270) % 360,
+                      }))
+                    }
+                    className="flex h-9 cursor-pointer items-center justify-center rounded-[10px] border border-[var(--line)] bg-[var(--surface)] text-[var(--text)] transition-colors hover:bg-[var(--surface-3)]"
+                  >
+                    <RotateCcw className="size-4" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Rotate right 90 degrees"
+                    title="Rotate right (+90°)"
+                    onClick={() =>
+                      onUpdateTerminalCard((prev) => ({
+                        ...prev,
+                        creatureRotation: (prev.creatureRotation + 90) % 360,
+                      }))
+                    }
+                    className="flex h-9 cursor-pointer items-center justify-center rounded-[10px] border border-[var(--line)] bg-[var(--surface)] text-[var(--text)] transition-colors hover:bg-[var(--surface-3)]"
+                  >
+                    <RotateCw className="size-4" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Flip left and right"
+                    aria-pressed={cfg.creatureFlipX}
+                    title="Flip horizontal"
+                    onClick={() =>
+                      onUpdateTerminalCard((prev) => ({
+                        ...prev,
+                        creatureFlipX: !prev.creatureFlipX,
                       }))
                     }
                     className={cn(
-                      "h-7 cursor-pointer rounded-[8px] border text-[12px] font-medium transition-colors",
-                      cfg.creatureRotation === deg
-                        ? "border-[var(--text)]/25 bg-[var(--surface)] text-[var(--text)]"
-                        : "border-[var(--line)] bg-[var(--surface)]/60 text-[var(--text-2)] hover:text-[var(--text)]"
+                      "flex h-9 cursor-pointer items-center justify-center rounded-[10px] border transition-colors",
+                      cfg.creatureFlipX
+                        ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--on-primary)]"
+                        : "border-[var(--line)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--surface-3)]"
                     )}
                   >
-                    {deg}°
+                    <FlipHorizontal2 className="size-4" />
                   </button>
-                ))}
+                  <button
+                    type="button"
+                    aria-label="Flip upside down"
+                    aria-pressed={Boolean(cfg.creatureFlipY)}
+                    title="Flip vertical"
+                    onClick={() =>
+                      onUpdateTerminalCard((prev) => ({
+                        ...prev,
+                        creatureFlipY: !prev.creatureFlipY,
+                      }))
+                    }
+                    className={cn(
+                      "flex h-9 cursor-pointer items-center justify-center rounded-[10px] border transition-colors",
+                      cfg.creatureFlipY
+                        ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--on-primary)]"
+                        : "border-[var(--line)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--surface-3)]"
+                    )}
+                  >
+                    <FlipVertical2 className="size-4" />
+                  </button>
+                </div>
               </div>
-
-              <StudioSwitchRow
-                id="terminal-creature-flip"
-                checked={cfg.creatureFlipX}
-                onCheckedChange={(creatureFlipX) =>
-                  onUpdateTerminalCard((prev) => ({ ...prev, creatureFlipX }))
-                }
-                label="Flip creature side"
-                description="Mirrors left/right facing direction."
-              />
-
-              <StudioButton
-                variant="secondary"
-                size="sm"
-                onClick={onJumpToCreature}
-              >
-                <Sparkles />
-                <span>Edit creature species & colors</span>
-              </StudioButton>
             </div>
           )}
 
           <StudioSliderField
-            label="Media width"
+            label="Panel width"
             value={cfg.imageWidth}
             min={180}
             max={340}
@@ -455,32 +508,45 @@ export function TerminalCardInspector({
               )
             }
           />
-
-          <StudioSliderField
-            label="Media corner radius"
-            value={cfg.imageRadius}
-            min={0}
-            max={20}
-            step={1}
-            unit="px"
-            onChange={(imageRadius) =>
-              onUpdateTerminalCard(
-                (prev) => ({ ...prev, imageRadius }),
-                "terminal:imageRadius"
-              )
-            }
-          />
         </div>
       </StudioAccordionCard>
 
-      {/* 2. TYPOGRAPHY & COLORS */}
+      {/* 2. FONT & COLORS */}
       <StudioAccordionCard
-        title="Typography & Colors"
-        subtitle="Font family, size, weight & palette"
+        title="Font & Colors"
+        subtitle="Presets, typography & card colors"
         icon={<Palette className="size-4" />}
         defaultOpen={false}
       >
         <div className="flex flex-col gap-3.5">
+          {/* Palette Presets */}
+          <div className="grid grid-cols-2 gap-1.5">
+            {TERMINAL_CARD_COLOR_PRESETS.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() =>
+                  onUpdateTerminalCard((prev) => ({
+                    ...prev,
+                    darkColors: { ...preset.dark },
+                    lightColors: { ...preset.light },
+                  }))
+                }
+                className="flex cursor-pointer items-center gap-2 rounded-[10px] border border-[var(--line)] bg-[var(--surface-2)]/70 px-2.5 py-2 text-left text-[12px] font-medium text-[var(--text)] transition-colors hover:bg-[var(--surface-3)]"
+              >
+                <span
+                  className="size-3 shrink-0 rounded-full border border-white/20"
+                  style={{ backgroundColor: preset.dark.bg }}
+                />
+                <span
+                  className="size-3 shrink-0 rounded-full"
+                  style={{ backgroundColor: preset.dark.key }}
+                />
+                <span className="truncate">{preset.label}</span>
+              </button>
+            ))}
+          </div>
+
           <StudioField label="Font family" htmlFor="terminal-font-select">
             <select
               id="terminal-font-select"
@@ -539,69 +605,6 @@ export function TerminalCardInspector({
             />
           </div>
 
-          <StudioSliderField
-            label="Line spacing"
-            value={cfg.lineHeight}
-            min={13}
-            max={22}
-            step={1}
-            unit="px"
-            onChange={(lineHeight) =>
-              onUpdateTerminalCard(
-                (prev) => ({ ...prev, lineHeight }),
-                "terminal:lineHeight"
-              )
-            }
-          />
-
-          <StudioSliderField
-            label="Card corner radius"
-            value={cfg.cardRadius}
-            min={0}
-            max={24}
-            step={1}
-            unit="px"
-            onChange={(cardRadius) =>
-              onUpdateTerminalCard(
-                (prev) => ({ ...prev, cardRadius }),
-                "terminal:cardRadius"
-              )
-            }
-          />
-
-          {/* Palette Presets */}
-          <div className="flex flex-col gap-1.5 border-t border-[var(--line)] pt-3">
-            <span className="text-[12px] font-semibold text-[var(--text-2)]">
-              Quick color presets
-            </span>
-            <div className="grid grid-cols-2 gap-1.5">
-              {TERMINAL_CARD_COLOR_PRESETS.map((preset) => (
-                <button
-                  key={preset.id}
-                  type="button"
-                  onClick={() =>
-                    onUpdateTerminalCard((prev) => ({
-                      ...prev,
-                      darkColors: { ...preset.dark },
-                      lightColors: { ...preset.light },
-                    }))
-                  }
-                  className="flex cursor-pointer items-center gap-2 rounded-[10px] border border-[var(--line)] bg-[var(--surface-2)]/70 px-2.5 py-2 text-left text-[12px] font-medium text-[var(--text)] transition-colors hover:bg-[var(--surface-3)]"
-                >
-                  <span
-                    className="size-3 shrink-0 rounded-full border border-white/20"
-                    style={{ backgroundColor: preset.dark.bg }}
-                  />
-                  <span
-                    className="size-3 shrink-0 rounded-full"
-                    style={{ backgroundColor: preset.dark.key }}
-                  />
-                  <span className="truncate">{preset.label}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-
           {/* Per-theme Color Pickers */}
           <div className="flex flex-col gap-2.5 border-t border-[var(--line)] pt-3">
             <StudioSegmentedControl<"dark" | "light">
@@ -618,36 +621,41 @@ export function TerminalCardInspector({
               ]}
             />
 
-            {(
-              [
-                ["bg", "Background"],
-                ["header", "Section headers"],
-                ["key", "Field labels"],
-                ["value", "Field values"],
-                ["dots", "Leader dots & rules"],
-                ["border", "Card border"],
-              ] as [keyof TerminalCardThemeColors, string][]
-            ).map(([field, label]) => (
-              <div
-                key={field}
-                className="flex items-center justify-between gap-2"
-              >
-                <span className="text-[12px] text-[var(--text-2)]">{label}</span>
-                <StudioColorSwatch
-                  label={label}
-                  value={activeColors[field]}
-                  onChange={(hex) => updateActiveColors(field, hex)}
-                />
-              </div>
-            ))}
+            <div className="grid grid-cols-2 gap-x-3 gap-y-2">
+              {(
+                [
+                  ["bg", "Background"],
+                  ["header", "Headers"],
+                  ["key", "Labels"],
+                  ["value", "Values"],
+                  ["dots", "Dots"],
+                  ["border", "Border"],
+                ] as [keyof TerminalCardThemeColors, string][]
+              ).map(([field, label]) => (
+                <div
+                  key={field}
+                  className="flex items-center justify-between gap-1.5"
+                >
+                  <span className="truncate text-[12px] text-[var(--text-2)]">
+                    {label}
+                  </span>
+                  <StudioColorSwatch
+                    hideInput
+                    label={label}
+                    value={activeColors[field]}
+                    onChange={(hex) => updateActiveColors(field, hex)}
+                  />
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       </StudioAccordionCard>
 
-      {/* 3. PROFILE LINES & STATS */}
+      {/* 3. PROFILE LINES */}
       <StudioAccordionCard
-        title="Profile Lines & Stats"
-        subtitle="Edit keys, values, sections & spacers"
+        title="Profile Lines"
+        subtitle="Edit fields, sections & stats"
         icon={<Type className="size-4" />}
         defaultOpen={false}
       >
@@ -681,7 +689,7 @@ export function TerminalCardInspector({
             </StudioButton>
           </div>
 
-          <div className="flex max-h-[340px] flex-col gap-2 overflow-y-auto pr-0.5">
+          <div className="flex max-h-[320px] flex-col gap-2 overflow-y-auto pr-0.5">
             {cfg.rows.map((row, idx) => (
               <div
                 key={row.id}
@@ -872,47 +880,44 @@ export function TerminalCardInspector({
         </div>
       </StudioAccordionCard>
 
-      {/* 4. QUICK ACTIONS & EXPORT */}
-      <StudioAccordionCard
-        title="Full README & Export"
-        subtitle="Use as standalone README or download SVGs"
-        icon={<LayoutPanelTop className="size-4" />}
-        defaultOpen={false}
-      >
-        <div className="flex flex-col gap-2">
-          <StudioButton
-            variant="primary"
-            size="sm"
-            onClick={onUseAsFullReadme}
-          >
-            <Sparkles />
-            <span>Use terminal card as full README</span>
-          </StudioButton>
+      {/* Clean Compact Action Bar */}
+      <div className="flex flex-col gap-2 pt-1">
+        <StudioButton
+          variant="secondary"
+          size="sm"
+          onClick={onUseAsFullReadme}
+          className="w-full justify-center"
+        >
+          <Sparkles />
+          <span>Use terminal card as full README</span>
+        </StudioButton>
 
-          <div className="grid grid-cols-2 gap-1.5">
-            <StudioButton
-              variant="secondary"
-              size="sm"
-              disabled={exportBusy !== null}
-              onClick={() => void handleDownloadSvg("dark")}
-            >
-              <Download />
-              <span>{exportBusy === "dark" ? "Exporting..." : "Dark SVG"}</span>
-            </StudioButton>
-            <StudioButton
-              variant="secondary"
-              size="sm"
-              disabled={exportBusy !== null}
-              onClick={() => void handleDownloadSvg("light")}
-            >
-              <Download />
-              <span>{exportBusy === "light" ? "Exporting..." : "Light SVG"}</span>
-            </StudioButton>
-          </div>
-
+        <div className="flex items-center gap-1.5">
           <StudioButton
             variant="ghost"
             size="sm"
+            disabled={exportBusy !== null}
+            onClick={() => void handleDownloadSvg("dark")}
+            className="flex-1"
+          >
+            <Download />
+            <span>{exportBusy === "dark" ? "..." : "Dark SVG"}</span>
+          </StudioButton>
+          <StudioButton
+            variant="ghost"
+            size="sm"
+            disabled={exportBusy !== null}
+            onClick={() => void handleDownloadSvg("light")}
+            className="flex-1"
+          >
+            <Download />
+            <span>{exportBusy === "light" ? "..." : "Light SVG"}</span>
+          </StudioButton>
+          <StudioButton
+            variant="ghost"
+            size="sm"
+            aria-label="Reset card defaults"
+            title="Reset card defaults"
             onClick={() =>
               onUpdateTerminalCard(() => ({
                 ...DEFAULT_TERMINAL_CARD_CONFIG,
@@ -924,10 +929,24 @@ export function TerminalCardInspector({
             }
           >
             <RotateCcw />
-            <span>Reset card defaults</span>
           </StudioButton>
         </div>
-      </StudioAccordionCard>
+      </div>
+
+      <TerminalImageCropDialog
+        open={cropOpen}
+        onOpenChange={setCropOpen}
+        sourceDataUrl={cropSource}
+        aspectRatio={mediaAspect}
+        onApplyCrop={(croppedDataUrl) =>
+          onUpdateTerminalCard((prev) => ({
+            ...prev,
+            enabled: true,
+            mediaSource: "image",
+            imageDataUrl: croppedDataUrl,
+          }))
+        }
+      />
     </div>
   );
 }

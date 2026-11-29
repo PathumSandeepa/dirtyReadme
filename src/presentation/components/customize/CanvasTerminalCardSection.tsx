@@ -53,8 +53,10 @@ export const CanvasTerminalCardSection = memo(function CanvasTerminalCardSection
         imageWidth: terminalConfig.imageWidth,
         creatureRotation: terminalConfig.creatureRotation,
         creatureFlipX: terminalConfig.creatureFlipX,
-        rowCount: terminalConfig.rows.length,
+        creatureFlipY: terminalConfig.creatureFlipY,
+        fontSize: terminalConfig.fontSize,
         lineHeight: terminalConfig.lineHeight,
+        rows: terminalConfig.rows,
         darkBg: terminalConfig.darkColors.bg,
         darkVal: terminalConfig.darkColors.value,
         lightBg: terminalConfig.lightColors.bg,
@@ -63,13 +65,19 @@ export const CanvasTerminalCardSection = memo(function CanvasTerminalCardSection
         view: creatureConfig.view,
         colors: creatureConfig.colors,
         colorMode: creatureConfig.colorMode,
+        langKey: creatureConfig.languages.map((l) => l.name).join(","),
       }),
     [creatureConfig, githubTheme, terminalConfig]
   );
 
   useEffect(() => {
     let cancelled = false;
-    renderTerminalCardMediaDataUri(terminalConfig, creatureConfig, githubTheme)
+    renderTerminalCardMediaDataUri(
+      terminalConfig,
+      creatureConfig,
+      githubTheme,
+      snapshot
+    )
       .then((uri) => {
         if (!cancelled) {
           setMediaState({ key: mediaKey, uri });
@@ -83,7 +91,7 @@ export const CanvasTerminalCardSection = memo(function CanvasTerminalCardSection
     return () => {
       cancelled = true;
     };
-  }, [creatureConfig, githubTheme, mediaKey, terminalConfig]);
+  }, [creatureConfig, githubTheme, mediaKey, snapshot, terminalConfig]);
 
   const activeMediaUri = mediaState.key === mediaKey ? mediaState.uri : null;
 

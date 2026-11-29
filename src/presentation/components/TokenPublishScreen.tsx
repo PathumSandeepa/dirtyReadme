@@ -347,11 +347,21 @@ export function TokenPublishScreen({
     const termCfg = resolveTerminalCardConfig(readmeConfig.terminalCard);
 
     Promise.all([
-      renderTerminalCardMediaDataUri(termCfg, creatureConfig, "dark").then(
+      renderTerminalCardMediaDataUri(
+        termCfg,
+        creatureConfig,
+        "dark",
+        snapshot
+      ).then(
         (media) =>
           buildTerminalCardSvg(termCfg, creatureConfig, snapshot, "dark", media)
       ),
-      renderTerminalCardMediaDataUri(termCfg, creatureConfig, "light").then(
+      renderTerminalCardMediaDataUri(
+        termCfg,
+        creatureConfig,
+        "light",
+        snapshot
+      ).then(
         (media) =>
           buildTerminalCardSvg(
             termCfg,
@@ -619,8 +629,18 @@ export function TokenPublishScreen({
       if (includesTerminalCardSvgs) {
         const termCfg = resolveTerminalCardConfig(readmeConfig.terminalCard);
         const [darkMedia, lightMedia] = await Promise.all([
-          renderTerminalCardMediaDataUri(termCfg, creatureConfig, "dark"),
-          renderTerminalCardMediaDataUri(termCfg, creatureConfig, "light"),
+          renderTerminalCardMediaDataUri(
+            termCfg,
+            creatureConfig,
+            "dark",
+            snapshot
+          ),
+          renderTerminalCardMediaDataUri(
+            termCfg,
+            creatureConfig,
+            "light",
+            snapshot
+          ),
         ]);
         const darkSvg = buildTerminalCardSvg(
           termCfg,
@@ -754,8 +774,18 @@ export function TokenPublishScreen({
       if (includesTerminalCardSvgs) {
         const termCfg = resolveTerminalCardConfig(readmeConfig.terminalCard);
         const [darkMedia, lightMedia] = await Promise.all([
-          renderTerminalCardMediaDataUri(termCfg, creatureConfig, "dark"),
-          renderTerminalCardMediaDataUri(termCfg, creatureConfig, "light"),
+          renderTerminalCardMediaDataUri(
+            termCfg,
+            creatureConfig,
+            "dark",
+            snapshot
+          ),
+          renderTerminalCardMediaDataUri(
+            termCfg,
+            creatureConfig,
+            "light",
+            snapshot
+          ),
         ]);
         files.push(
           {
