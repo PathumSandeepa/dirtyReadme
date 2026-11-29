@@ -30,7 +30,9 @@ import {
   type ReadmeConfig,
   type ReadmeSectionId,
   type ReadmeTemplateId,
+  type TerminalCardConfig,
 } from "@/domain/profile/entities";
+import { resolveTerminalCardConfig } from "@/domain/profile/terminalCardSvg";
 import { detectPlatformFromUrl } from "@/domain/profile/platformIcons";
 import {
   hydrateFromCreatureConfigJson,
@@ -132,6 +134,10 @@ export function useStudioController() {
       showLinksRow: false,
       showCreatureBanner: false,
       includeStatsTable: false,
+      terminalCard: {
+        ...resolveTerminalCardConfig(prev.terminalCard),
+        enabled: false,
+      },
       sectionOrder: [...DEFAULT_SECTION_ORDER],
       rawOverride: null,
     }));
@@ -161,6 +167,10 @@ export function useStudioController() {
       showLinksRow: false,
       showCreatureBanner: false,
       includeStatsTable: false,
+      terminalCard: {
+        ...resolveTerminalCardConfig(prev.terminalCard),
+        enabled: false,
+      },
       sectionOrder: [...DEFAULT_SECTION_ORDER],
       rawOverride: null,
     }));
@@ -212,6 +222,10 @@ export function useStudioController() {
       showLinksRow: true,
       showCreatureBanner: true,
       includeStatsTable: false,
+      terminalCard: {
+        ...resolveTerminalCardConfig(prev.terminalCard),
+        enabled: false,
+      },
       sectionOrder: [...DEFAULT_SECTION_ORDER],
       rawOverride: null,
     }));
@@ -313,6 +327,17 @@ export function useStudioController() {
           showCreatureBanner: true,
         };
       }
+      if (sectionId === "terminal") {
+        return {
+          ...prev,
+          rawOverride: null,
+          sectionOrder: order,
+          terminalCard: {
+            ...resolveTerminalCardConfig(prev.terminalCard),
+            enabled: true,
+          },
+        };
+      }
       return {
         ...prev,
         rawOverride: null,
@@ -345,9 +370,58 @@ export function useStudioController() {
       if (sectionId === "creature") {
         return { ...prev, rawOverride: null, showCreatureBanner: false };
       }
+      if (sectionId === "terminal") {
+        return {
+          ...prev,
+          rawOverride: null,
+          terminalCard: {
+            ...resolveTerminalCardConfig(prev.terminalCard),
+            enabled: false,
+          },
+        };
+      }
       return { ...prev, rawOverride: null, includeStatsTable: false };
     });
     history.showUndoToast("Section hidden");
+  }
+
+  function updateTerminalCard(
+    updater: (prev: TerminalCardConfig) => TerminalCardConfig,
+    coalesceKey?: string
+  ) {
+    history.recordBefore(
+      getCurrentDraftSnapshot(),
+      coalesceKey ? { coalesceKey, coalesceMs: 700 } : undefined
+    );
+    setReadmeConfig((prev) => ({
+      ...prev,
+      rawOverride: null,
+      terminalCard: updater(resolveTerminalCardConfig(prev.terminalCard)),
+    }));
+  }
+
+  function useTerminalCardAsFullReadme() {
+    history.recordBefore(getCurrentDraftSnapshot());
+    setReadmeConfig((prev) => ({
+      ...prev,
+      rawOverride: null,
+      showIntroSection: false,
+      showLinksRow: false,
+      showCreatureBanner: false,
+      includeStatsTable: false,
+      stackCards: prev.stackCards.map((c) => ({ ...c, visible: false })),
+      sectionOrder: [
+        "terminal",
+        ...normalizeSectionOrder(prev.sectionOrder).filter(
+          (id) => id !== "terminal"
+        ),
+      ],
+      terminalCard: {
+        ...resolveTerminalCardConfig(prev.terminalCard),
+        enabled: true,
+      },
+    }));
+    history.showUndoToast("Set terminal card as full README");
   }
 
   function setCreatureConfigWithHistory(
@@ -1213,6 +1287,8 @@ export function useStudioController() {
     reorderReadmeSections,
     addSectionToCanvas,
     toggleSectionVisibility,
+    updateTerminalCard,
+    useTerminalCardAsFullReadme,
     showUndoToast: history.showUndoToast,
     dismissUndoToast: history.dismissUndoToast,
     markerBlock,

@@ -52,6 +52,7 @@ import {
   Strikethrough,
   Sun,
   Table2,
+  Terminal,
   Underline as UnderlineIcon,
   ExternalLink,
 } from "lucide-react";
@@ -107,6 +108,7 @@ import { CreatureAnimatedView } from "../CreatureAnimatedView";
 import { ImageStudioDialog } from "../ImageStudioDialog";
 import { CanvasLinksSection } from "./CanvasLinksSection";
 import { CanvasStackSection } from "./CanvasStackSection";
+import { CanvasTerminalCardSection } from "./CanvasTerminalCardSection";
 import type { FormatPanelActions, FormatPanelState } from "./FormatPanel";
 import {
   DIRTYREADME_BLOCK_MIME,
@@ -338,6 +340,7 @@ const SECTION_LABELS: Record<ReadmeSectionId, string> = {
   links: "Social Links",
   creature: "Banner & Creature",
   stats: "Activity Stats",
+  terminal: "Terminal Card",
 };
 
 interface SectionDragState {
@@ -861,9 +864,20 @@ export const LiveProfileCanvas = forwardRef<
       part === "header" || part === "about"
         ? `[data-canvas-section="intro"]`
         : `[data-canvas-section="${part}"]`;
-    const target = container.querySelector<HTMLElement>(selector);
-    if (target) {
-      target.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    const scrollTarget = (block: ScrollLogicalPosition = "nearest") => {
+      const target = container.querySelector<HTMLElement>(selector);
+      if (target) {
+        target.scrollIntoView({ behavior: "smooth", block });
+        return true;
+      }
+      return false;
+    };
+    if (!scrollTarget("nearest")) {
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => {
+          scrollTarget("center");
+        });
+      });
     }
   };
 
@@ -1319,6 +1333,8 @@ export const LiveProfileCanvas = forwardRef<
           return readmeConfig.showCreatureBanner !== false;
         case "stats":
           return !isMinimal && Boolean(readmeConfig.includeStatsTable);
+        case "terminal":
+          return !isMinimal && Boolean(readmeConfig.terminalCard?.enabled);
       }
     });
   }, [
@@ -1330,6 +1346,7 @@ export const LiveProfileCanvas = forwardRef<
     readmeConfig.showIntroSection,
     readmeConfig.showLinksRow,
     readmeConfig.stackCards,
+    readmeConfig.terminalCard?.enabled,
     sectionOrder,
   ]);
 
@@ -1476,7 +1493,8 @@ export const LiveProfileCanvas = forwardRef<
       readmeConfig.stackCards.filter((c) => c.visible !== false).length === 0 &&
       enabledLinks.length === 0 &&
       readmeConfig.showCreatureBanner === false &&
-      !readmeConfig.includeStatsTable);
+      !readmeConfig.includeStatsTable &&
+      !readmeConfig.terminalCard?.enabled);
 
   const renderSectionToolbar = (
     secId: ReadmeSectionId,
@@ -1730,6 +1748,12 @@ export const LiveProfileCanvas = forwardRef<
                           title: "5. Activity Stats",
                           desc: "Live commit & language summary table",
                           icon: BarChart3,
+                        },
+                        {
+                          id: "terminal" as const,
+                          title: "6. Terminal Profile Card",
+                          desc: "Neofetch SVG card with ASCII photo or creature",
+                          icon: Terminal,
                         },
                       ] as const
                     ).map((step) => {
@@ -2373,6 +2397,42 @@ export const LiveProfileCanvas = forwardRef<
                           </tbody>
                         </table>
                       </div>
+                    </div>
+                  );
+                }
+
+                if (secId === "terminal") {
+                  return (
+                    <div
+                      key="terminal"
+                      data-readme-section-wrapper="terminal"
+                      data-section-order-index={orderIdx}
+                      className={cn(
+                        "group/sec relative rounded-[12px] transition-all duration-150",
+                        isDraggingThis && "opacity-45",
+                        isDropTarget && "ring-2 ring-[var(--ember)]"
+                      )}
+                    >
+                      {!isModalFullscreen &&
+                        renderSectionToolbar(
+                          "terminal",
+                          orderIdx,
+                          visIdx,
+                          visibleSectionIds.length,
+                          () => onSelectPart("terminal")
+                        )}
+
+                      <CanvasTerminalCardSection
+                        creatureConfig={creatureConfig}
+                        readmeConfig={readmeConfig}
+                        snapshot={snapshot}
+                        githubTheme={githubTheme}
+                        activePart={activePart}
+                        onSelectTerminal={() => onSelectPart("terminal")}
+                        onHideTerminal={() =>
+                          onToggleSectionVisibility("terminal", false)
+                        }
+                      />
                     </div>
                   );
                 }

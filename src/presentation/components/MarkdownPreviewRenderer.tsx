@@ -373,6 +373,62 @@ export function AdvancedMarkdownPreview({
       continue;
     }
 
+    // Aligned HTML block wrapping <picture>...</picture> (e.g. Dark/Light SVG profile cards)
+    const divOrPictureStart =
+      /^<div(?:\s+[^>]*align=["'](left|center|right)["'][^>]*)?>$/i.test(
+        trimmed
+      ) || /^<picture>$/i.test(trimmed);
+    if (divOrPictureStart) {
+      const nextTrimmed = lines[i + 1]?.trim() ?? "";
+      const isPictureBlock =
+        /^<picture>$/i.test(trimmed) || /^<picture>$/i.test(nextTrimmed);
+      if (isPictureBlock) {
+        flushLists();
+        const divAlignMatch = trimmed.match(/align=["'](left|center|right)["']/i);
+        const alignStyle = getAlignStyle(divAlignMatch?.[1]);
+        const picLines: string[] = [trimmed];
+        const endToken = /^<picture>$/i.test(trimmed) ? /<\/picture>/i : /<\/div>/i;
+        let j = i + 1;
+        while (j < lines.length) {
+          picLines.push(lines[j]);
+          if (endToken.test(lines[j])) break;
+          j++;
+        }
+        const joinedPic = picLines.join("\n");
+        const darkSourceMatch = joinedPic.match(
+          /<source\b[^>]*media=["'][^"']*prefers-color-scheme:\s*dark[^"']*["'][^>]*srcset=["']([^"']+)["'][^>]*>/i
+        );
+        const imgTagMatch = joinedPic.match(/<img\b([^>]*)\/?>/i);
+        const rawFallbackSrc = imgTagMatch
+          ? parseAttr(imgTagMatch[1], "src")
+          : "";
+        const selectedRawSrc =
+          isDark && darkSourceMatch?.[1] ? darkSourceMatch[1] : rawFallbackSrc;
+        const resolvedSrc = selectedRawSrc
+          ? resolvePreviewImageSrc(selectedRawSrc, imageUrlMap)
+          : null;
+        const alt = imgTagMatch ? parseAttr(imgTagMatch[1], "alt") : "";
+        const widthAttr = imgTagMatch ? parseAttr(imgTagMatch[1], "width") : "";
+        if (resolvedSrc) {
+          blocks.push(
+            <div key={key++} style={alignStyle}>
+              <img
+                src={resolvedSrc}
+                alt={alt}
+                style={{
+                  width: widthAttr || undefined,
+                  maxWidth: "100%",
+                  height: "auto",
+                }}
+              />
+            </div>
+          );
+          i = j;
+          continue;
+        }
+      }
+    }
+
     // Aligned HTML paragraph (<p align="left|center|right">...</p>)
     const paraSingle = trimmed.match(
       /^<p(?:\s+[^>]*align=["'](left|center|right)["'][^>]*)?>([\s\S]*)<\/p>$/i

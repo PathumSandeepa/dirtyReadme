@@ -13,7 +13,61 @@ export type ProfileTextMode = "structured" | "advanced";
 
 export type BannerSource = "creature" | "custom-image";
 
-export type ReadmeSectionId = "intro" | "stack" | "links" | "creature" | "stats";
+export type TerminalCardMediaSide = "left" | "right";
+export type TerminalCardMediaSource = "image" | "creature";
+export type TerminalCardImageStyle = "ascii" | "original";
+
+export interface TerminalCardThemeColors {
+  bg: string;
+  header: string;
+  key: string;
+  value: string;
+  dots: string;
+  border: string;
+}
+
+export type TerminalCardRow =
+  | { id: string; kind: "kv"; key: string; value: string }
+  | { id: string; kind: "section"; title: string }
+  | {
+      id: string;
+      kind: "pair";
+      leftKey: string;
+      leftValue: string;
+      rightKey: string;
+      rightValue: string;
+    }
+  | { id: string; kind: "spacer" };
+
+export interface TerminalCardConfig {
+  enabled: boolean;
+  mediaSide: TerminalCardMediaSide;
+  mediaSource: TerminalCardMediaSource;
+  imageStyle: TerminalCardImageStyle;
+  imageDataUrl: string | null;
+  imageWidth: number;
+  imageRadius: number;
+  asciiColorMode: "tinted" | "mono";
+  creatureRotation: number;
+  creatureFlipX: boolean;
+  headerText: string;
+  fontFamily: string;
+  fontSize: number;
+  fontWeight: number;
+  lineHeight: number;
+  cardRadius: number;
+  darkColors: TerminalCardThemeColors;
+  lightColors: TerminalCardThemeColors;
+  rows: TerminalCardRow[];
+}
+
+export type ReadmeSectionId =
+  | "intro"
+  | "stack"
+  | "links"
+  | "creature"
+  | "stats"
+  | "terminal";
 
 export const DEFAULT_SECTION_ORDER: ReadmeSectionId[] = [
   "intro",
@@ -21,6 +75,7 @@ export const DEFAULT_SECTION_ORDER: ReadmeSectionId[] = [
   "links",
   "creature",
   "stats",
+  "terminal",
 ];
 
 export interface CustomImageMetadata {
@@ -149,7 +204,186 @@ export interface ReadmeConfig {
   showLinksRow?: boolean;
   showCreatureBanner?: boolean;
   sectionOrder?: ReadmeSectionId[];
+  terminalCard?: TerminalCardConfig;
 }
+
+export const TERMINAL_CARD_FONT_OPTIONS: { label: string; value: string }[] = [
+  {
+    label: "JetBrains Mono",
+    value: "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace",
+  },
+  {
+    label: "Fira Code",
+    value: "'Fira Code', ui-monospace, SFMono-Regular, Menlo, monospace",
+  },
+  {
+    label: "Cascadia Code",
+    value: "'Cascadia Code', ui-monospace, Consolas, monospace",
+  },
+  {
+    label: "IBM Plex Mono",
+    value: "'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace",
+  },
+  {
+    label: "Space Mono",
+    value: "'Space Mono', ui-monospace, SFMono-Regular, monospace",
+  },
+  {
+    label: "Source Code Pro",
+    value: "'Source Code Pro', ui-monospace, Menlo, monospace",
+  },
+  {
+    label: "System Monospace",
+    value: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+  },
+];
+
+export const TERMINAL_CARD_COLOR_PRESETS: {
+  id: string;
+  label: string;
+  dark: TerminalCardThemeColors;
+  light: TerminalCardThemeColors;
+}[] = [
+  {
+    id: "github-default",
+    label: "GitHub Neofetch",
+    dark: {
+      bg: "#0D1117",
+      header: "#58A6FF",
+      key: "#F778BA",
+      value: "#E6EDF3",
+      dots: "#30363D",
+      border: "#21262D",
+    },
+    light: {
+      bg: "#FFFFFF",
+      header: "#0969DA",
+      key: "#B4009E",
+      value: "#24292F",
+      dots: "#AFB8C1",
+      border: "#D0D7DE",
+    },
+  },
+  {
+    id: "dracula",
+    label: "Dracula",
+    dark: {
+      bg: "#191A21",
+      header: "#8BE9FD",
+      key: "#FF79C6",
+      value: "#F8F8F2",
+      dots: "#44475A",
+      border: "#2D2F3D",
+    },
+    light: {
+      bg: "#FFFDF7",
+      header: "#6247AA",
+      key: "#C9184A",
+      value: "#1F2430",
+      dots: "#CBD2D9",
+      border: "#E2E8F0",
+    },
+  },
+  {
+    id: "tokyo-night",
+    label: "Tokyo Night",
+    dark: {
+      bg: "#1A1B26",
+      header: "#7AA2F7",
+      key: "#BB9AF7",
+      value: "#C0CAF5",
+      dots: "#414868",
+      border: "#292E42",
+    },
+    light: {
+      bg: "#F8FAFC",
+      header: "#2E6BE6",
+      key: "#7847BD",
+      value: "#1E293B",
+      dots: "#B4BCCE",
+      border: "#DCE1EB",
+    },
+  },
+  {
+    id: "emerald-cli",
+    label: "Matrix Tide",
+    dark: {
+      bg: "#09110E",
+      header: "#2DD4BF",
+      key: "#34D399",
+      value: "#ECFEFF",
+      dots: "#1F3A32",
+      border: "#153028",
+    },
+    light: {
+      bg: "#F6FEFB",
+      header: "#0F766E",
+      key: "#047857",
+      value: "#132A24",
+      dots: "#A7C4BB",
+      border: "#CBE5DD",
+    },
+  },
+];
+
+export const DEFAULT_TERMINAL_CARD_CONFIG: TerminalCardConfig = {
+  enabled: false,
+  mediaSide: "left",
+  mediaSource: "image",
+  imageStyle: "ascii",
+  imageDataUrl: null,
+  imageWidth: 269,
+  imageRadius: 4,
+  asciiColorMode: "tinted",
+  creatureRotation: 0,
+  creatureFlipX: false,
+  headerText: "{{USERNAME}}@github",
+  fontFamily: TERMINAL_CARD_FONT_OPTIONS[0].value,
+  fontSize: 12.5,
+  fontWeight: 400,
+  lineHeight: 16,
+  cardRadius: 6,
+  darkColors: { ...TERMINAL_CARD_COLOR_PRESETS[0].dark },
+  lightColors: { ...TERMINAL_CARD_COLOR_PRESETS[0].light },
+  rows: [
+    { id: "r-os", kind: "kv", key: "OS", value: "Linux, macOS, Windows" },
+    { id: "r-uptime", kind: "kv", key: "Uptime", value: "Building on GitHub" },
+    { id: "r-role", kind: "kv", key: "Kernel", value: "Full-Stack Engineer" },
+    { id: "r-host", kind: "kv", key: "Host", value: "{{COMPANY}}" },
+    { id: "r-loc", kind: "kv", key: "Region", value: "{{LOCATION}}" },
+    { id: "r-ide", kind: "kv", key: "IDE", value: "VS Code, Terminal" },
+    { id: "r-sp1", kind: "spacer" },
+    {
+      id: "r-lang",
+      kind: "kv",
+      key: "Languages.Programming",
+      value: "{{LANGUAGES}}",
+    },
+    { id: "r-real", kind: "kv", key: "Languages.Real", value: "English" },
+    { id: "r-sp2", kind: "spacer" },
+    { id: "r-sec-contact", kind: "section", title: "Contact" },
+    { id: "r-email", kind: "kv", key: "Email", value: "hello@example.com" },
+    { id: "r-web", kind: "kv", key: "Website", value: "{{WEBSITE}}" },
+    { id: "r-sp3", kind: "spacer" },
+    { id: "r-sec-stats", kind: "section", title: "GitHub Stats" },
+    {
+      id: "r-pair-1",
+      kind: "pair",
+      leftKey: "Repos",
+      leftValue: "{{REPOS}}",
+      rightKey: "Stars",
+      rightValue: "{{STARS}}",
+    },
+    {
+      id: "r-pair-2",
+      kind: "pair",
+      leftKey: "Commits",
+      leftValue: "{{COMMITS}}",
+      rightKey: "Followers",
+      rightValue: "{{FOLLOWERS}}",
+    },
+  ],
+};
 
 export const DEFAULT_DUMMY_INTRO =
   "Hi, I am @{{USERNAME}}, a developer building web applications, developer tools and open source projects. I care about clean architecture, calm interface design and reliable software.";
@@ -611,4 +845,10 @@ export const DEFAULT_README_CONFIG: ReadmeConfig = {
   showLinksRow: true,
   showCreatureBanner: true,
   sectionOrder: [...DEFAULT_SECTION_ORDER],
+  terminalCard: {
+    ...DEFAULT_TERMINAL_CARD_CONFIG,
+    darkColors: { ...DEFAULT_TERMINAL_CARD_CONFIG.darkColors },
+    lightColors: { ...DEFAULT_TERMINAL_CARD_CONFIG.lightColors },
+    rows: DEFAULT_TERMINAL_CARD_CONFIG.rows.map((r) => ({ ...r })),
+  },
 };

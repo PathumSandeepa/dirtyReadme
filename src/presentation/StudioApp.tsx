@@ -263,6 +263,10 @@ export function StudioApp() {
                 onReorderSections={controller.reorderReadmeSections}
                 onAddSection={controller.addSectionToCanvas}
                 onToggleSectionVisibility={controller.toggleSectionVisibility}
+                onUpdateTerminalCard={controller.updateTerminalCard}
+                onUseTerminalCardAsFullReadme={
+                  controller.useTerminalCardAsFullReadme
+                }
                 onShowUndoToast={controller.showUndoToast}
                 onDismissUndoToast={controller.dismissUndoToast}
               />
@@ -272,6 +276,7 @@ export function StudioApp() {
               <TokenPublishScreen
                 creatureConfig={controller.creatureConfig}
                 readmeConfig={controller.readmeConfig}
+                snapshot={controller.snapshot}
                 readmeMarkdown={controller.fullReadmeMarkdown}
                 customImages={controller.referencedCustomImages}
                 imageUrlMap={controller.imageUrlMap}

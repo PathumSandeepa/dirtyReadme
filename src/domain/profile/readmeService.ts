@@ -426,6 +426,7 @@ export function buildGeneratedReadmeMarkdown(
     links: null,
     creature: null,
     stats: null,
+    terminal: null,
   };
 
   if (readme.showIntroSection !== false) {
@@ -498,6 +499,17 @@ export function buildGeneratedReadmeMarkdown(
 
   if (!isMinimal && readme.includeStatsTable) {
     sectionMap.stats = buildStatsTableSection(creature, readme);
+  }
+
+  if (readme.terminalCard?.enabled) {
+    sectionMap.terminal = [
+      `<div align="center">`,
+      `<picture>`,
+      `  <source media="(prefers-color-scheme: dark)" srcset="./readme-assets/profile-dark.svg">`,
+      `  <img src="./readme-assets/profile-light.svg" alt="@${safeUser} GitHub profile card" width="100%">`,
+      `</picture>`,
+      `</div>`,
+    ].join("\n");
   }
 
   const parts: string[] = [];

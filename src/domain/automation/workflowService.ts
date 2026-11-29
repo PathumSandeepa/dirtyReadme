@@ -210,6 +210,9 @@ export function generateCreatureConfigJson(
         customBannerWidth: readmeConfig.customBannerWidth,
         showLinksRow: readmeConfig.showLinksRow,
         showCreatureBanner: readmeConfig.showCreatureBanner,
+        terminalCard: readmeConfig.terminalCard
+          ? { ...readmeConfig.terminalCard, imageDataUrl: null }
+          : undefined,
       },
     },
     null,

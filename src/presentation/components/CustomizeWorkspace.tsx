@@ -25,6 +25,7 @@ import {
   type ReadmeBadge,
   type ReadmeConfig,
   type ReadmeSectionId,
+  type TerminalCardConfig,
 } from "@/domain/profile/entities";
 import type { GitHubProfileSnapshot } from "@/infrastructure/github/githubClient";
 import { copyToClipboard } from "@/infrastructure/browser/downloadAdapter";
@@ -64,6 +65,7 @@ import { CreatureInspector } from "./customize/inspectors/CreatureInspector";
 import { HeaderInspector } from "./customize/inspectors/HeaderInspector";
 import { LinksInspector } from "./customize/inspectors/LinksInspector";
 import { TechStackInspector } from "./customize/inspectors/TechStackInspector";
+import { TerminalCardInspector } from "./customize/inspectors/TerminalCardInspector";
 
 const LEFT_OPEN_KEY = "dirtyreadme-left-open-v2";
 const RIGHT_COLLAPSED_KEY = "dirtyreadme-right-collapsed-v1";
@@ -168,6 +170,11 @@ interface CustomizeWorkspaceProps {
     sectionId: ReadmeSectionId,
     visible: boolean
   ) => void;
+  onUpdateTerminalCard: (
+    updater: (prev: TerminalCardConfig) => TerminalCardConfig,
+    coalesceKey?: string
+  ) => void;
+  onUseTerminalCardAsFullReadme: () => void;
   onShowUndoToast: (message: string) => void;
   onDismissUndoToast: () => void;
 }
@@ -226,6 +233,8 @@ export function CustomizeWorkspace({
   onReorderSections,
   onAddSection,
   onToggleSectionVisibility,
+  onUpdateTerminalCard,
+  onUseTerminalCardAsFullReadme,
   onShowUndoToast,
   onDismissUndoToast,
 }: CustomizeWorkspaceProps) {
@@ -536,6 +545,19 @@ export function CustomizeWorkspace({
           webpBusy={exportBusy.webp}
           gifBusy={exportBusy.gif}
           creatureCopied={creatureCopied}
+        />
+      )}
+
+      {activePart === "terminal" && (
+        <TerminalCardInspector
+          creatureConfig={creatureConfig}
+          terminalCard={readmeConfig.terminalCard}
+          snapshot={snapshot}
+          githubTheme={githubTheme}
+          onGithubThemeChange={handleGithubThemeChange}
+          onUpdateTerminalCard={onUpdateTerminalCard}
+          onUseAsFullReadme={onUseTerminalCardAsFullReadme}
+          onJumpToCreature={() => handleSelectPart("creature")}
         />
       )}
     </>

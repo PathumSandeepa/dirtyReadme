@@ -24,9 +24,13 @@ import {
   type ReadmeActionLink,
   type ReadmeBadge,
   type ReadmeConfig,
+  type ReadmeSectionId,
   type ReadmeTemplateId,
   type TechStackCard,
+  type TerminalCardConfig,
 } from "@/domain/profile/entities";
+import { normalizeSectionOrder } from "@/domain/profile/readmeService";
+import { resolveTerminalCardConfig } from "@/domain/profile/terminalCardSvg";
 import {
   DEFAULT_PLATFORM_ICON_ID,
   PLATFORM_ICON_CATALOG,
@@ -712,12 +716,25 @@ export function hydrateFromCreatureConfigJson(
       Number.isFinite(rawRm.customBannerWidth)
         ? Math.min(848, Math.max(320, rawRm.customBannerWidth))
         : defaultReadme.customBannerWidth,
+    showIntroSection:
+      typeof rawRm.showIntroSection === "boolean"
+        ? rawRm.showIntroSection
+        : true,
     showLinksRow:
       typeof rawRm.showLinksRow === "boolean" ? rawRm.showLinksRow : true,
     showCreatureBanner:
       typeof rawRm.showCreatureBanner === "boolean"
         ? rawRm.showCreatureBanner
         : true,
+    sectionOrder: Array.isArray(rawRm.sectionOrder)
+      ? normalizeSectionOrder(rawRm.sectionOrder as ReadmeSectionId[])
+      : fallbackParsed.sectionOrder,
+    terminalCard:
+      rawRm.terminalCard && typeof rawRm.terminalCard === "object"
+        ? resolveTerminalCardConfig(
+            rawRm.terminalCard as Partial<TerminalCardConfig>
+          )
+        : fallbackParsed.terminalCard,
   };
 
   return { creatureConfig, readmeConfig, customBgHex: bgHex };

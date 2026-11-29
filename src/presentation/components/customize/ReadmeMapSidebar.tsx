@@ -22,6 +22,7 @@ import {
   Plus,
   Sparkles,
   Sun,
+  Terminal,
 } from "lucide-react";
 import { cn } from "cn";
 import type { CreatureConfig } from "@/domain/creature/entities";
@@ -103,6 +104,7 @@ const SECTION_META: Record<
   links: { label: "Social Links", icon: Link2 },
   creature: { label: "Banner & Creature", icon: Sparkles },
   stats: { label: "Activity Stats", icon: BarChart3 },
+  terminal: { label: "Terminal Card", icon: Terminal },
 };
 
 function isSectionVisible(
@@ -120,6 +122,8 @@ function isSectionVisible(
       return readmeConfig.showCreatureBanner !== false;
     case "stats":
       return Boolean(readmeConfig.includeStatsTable);
+    case "terminal":
+      return Boolean(readmeConfig.terminalCard?.enabled);
   }
 }
 
@@ -172,6 +176,18 @@ function getSectionStatus(
     }
     case "stats":
       return readmeConfig.includeStatsTable ? "Visible" : "Hidden";
+    case "terminal": {
+      const tc = readmeConfig.terminalCard;
+      if (!tc?.enabled) return "Hidden";
+      const side = tc.mediaSide === "right" ? "Right" : "Left";
+      const kind =
+        tc.mediaSource === "creature"
+          ? "Creature"
+          : tc.imageStyle === "original"
+            ? "Photo"
+            : "ASCII";
+      return `${side} · ${kind}`;
+    }
   }
 }
 

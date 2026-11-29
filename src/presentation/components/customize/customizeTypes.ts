@@ -1,6 +1,12 @@
 import type { ReadmeSectionId } from "@/domain/profile/entities";
 
-export type CustomizePartId = "header" | "about" | "stack" | "links" | "creature";
+export type CustomizePartId =
+  | "header"
+  | "about"
+  | "stack"
+  | "links"
+  | "creature"
+  | "terminal";
 
 export interface CustomizePartMeta {
   id: CustomizePartId;
@@ -44,6 +50,14 @@ export const CUSTOMIZE_PARTS: CustomizePartMeta[] = [
     group: "creature",
     label: "Banner & Creature",
     description: "Customize your animated creature or upload a custom banner image.",
+    nextLabel: "Next: Terminal card",
+  },
+  {
+    id: "terminal",
+    group: "creature",
+    label: "Terminal card",
+    description:
+      "Neofetch-style dark/light SVG profile card with ASCII photo or creature.",
     nextLabel: "Continue to publish",
   },
 ];
@@ -54,7 +68,8 @@ export function isCustomizePartId(value: string): value is CustomizePartId {
     value === "about" ||
     value === "stack" ||
     value === "links" ||
-    value === "creature"
+    value === "creature" ||
+    value === "terminal"
   );
 }
 
@@ -69,6 +84,8 @@ export function sectionIdToPartId(sectionId: ReadmeSectionId): CustomizePartId {
     case "creature":
     case "stats":
       return "creature";
+    case "terminal":
+      return "terminal";
   }
 }
 
@@ -83,5 +100,7 @@ export function partIdToSectionId(partId: CustomizePartId): ReadmeSectionId {
       return "links";
     case "creature":
       return "creature";
+    case "terminal":
+      return "terminal";
   }
 }

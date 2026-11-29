@@ -62,6 +62,12 @@ import {
   type ZipEntryInput,
 } from "@/infrastructure/browser/zipBuilder";
 import {
+  buildTerminalCardSvg,
+  resolveTerminalCardConfig,
+} from "@/domain/profile/terminalCardSvg";
+import { renderTerminalCardMediaDataUri } from "@/infrastructure/browser/terminalMediaEngine";
+import {
+  type GitHubProfileSnapshot,
   checkProfileRepoExists,
   publishFilesToProfileRepo,
   type PublishFileInput,
@@ -84,6 +90,7 @@ import { TokenGuideDialog } from "./TokenGuideDialog";
 interface TokenPublishScreenProps {
   creatureConfig: CreatureConfig;
   readmeConfig: ReadmeConfig;
+  snapshot?: GitHubProfileSnapshot | null;
   readmeMarkdown: string;
   customImages?: CustomImageMemoryAsset[];
   imageUrlMap?: Record<string, string>;
@@ -164,6 +171,7 @@ function NumberedPublishCard({
 export function TokenPublishScreen({
   creatureConfig,
   readmeConfig,
+  snapshot = null,
   readmeMarkdown,
   customImages = [],
   imageUrlMap,
@@ -194,6 +202,10 @@ export function TokenPublishScreen({
   const [creaturePreviewUrl, setCreaturePreviewUrl] = useState<string | null>(
     null
   );
+  const [terminalPreviewUrls, setTerminalPreviewUrls] = useState<{
+    dark: string;
+    light: string;
+  } | null>(null);
 
   const [includeWorkflowFiles, setIncludeWorkflowFiles] = useState(false);
   const [scheduleHour, setScheduleHour] = useState(0);
@@ -275,7 +287,35 @@ export function TokenPublishScreen({
       readmeConfig.bannerSource !== "custom-image") ||
     readmeMarkdown.includes("creature.webp");
 
+  const includesTerminalCardSvgs = Boolean(readmeConfig.terminalCard?.enabled);
+
   const effectiveDailyUpdate = includesCreatureBinary && includeWorkflowFiles;
+
+  const syncTerminalFallbackUrls = useMemo(() => {
+    if (!includesTerminalCardSvgs) return null;
+    const termCfg = resolveTerminalCardConfig(readmeConfig.terminalCard);
+    const darkSvg = buildTerminalCardSvg(
+      termCfg,
+      creatureConfig,
+      snapshot,
+      "dark",
+      null
+    );
+    const lightSvg = buildTerminalCardSvg(
+      termCfg,
+      creatureConfig,
+      snapshot,
+      "light",
+      null
+    );
+    return {
+      dark: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(darkSvg)}`,
+      light: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(lightSvg)}`,
+    };
+  }, [includesTerminalCardSvgs, readmeConfig.terminalCard, creatureConfig, snapshot]);
+
+  const activeTerminalPreviewUrls =
+    terminalPreviewUrls ?? syncTerminalFallbackUrls;
 
   useEffect(() => {
     if (!previewOpen || !includesCreatureBinary) return;
@@ -298,6 +338,56 @@ export function TokenPublishScreen({
       }
     };
   }, [previewOpen, includesCreatureBinary, creatureConfig]);
+
+  useEffect(() => {
+    if (!previewOpen || !includesTerminalCardSvgs) return;
+    let cancelled = false;
+    let darkUrl: string | null = null;
+    let lightUrl: string | null = null;
+    const termCfg = resolveTerminalCardConfig(readmeConfig.terminalCard);
+
+    Promise.all([
+      renderTerminalCardMediaDataUri(termCfg, creatureConfig, "dark").then(
+        (media) =>
+          buildTerminalCardSvg(termCfg, creatureConfig, snapshot, "dark", media)
+      ),
+      renderTerminalCardMediaDataUri(termCfg, creatureConfig, "light").then(
+        (media) =>
+          buildTerminalCardSvg(
+            termCfg,
+            creatureConfig,
+            snapshot,
+            "light",
+            media
+          )
+      ),
+    ])
+      .then(([darkSvg, lightSvg]) => {
+        if (cancelled) return;
+        darkUrl = URL.createObjectURL(
+          new Blob([darkSvg], { type: "image/svg+xml" })
+        );
+        lightUrl = URL.createObjectURL(
+          new Blob([lightSvg], { type: "image/svg+xml" })
+        );
+        setTerminalPreviewUrls({ dark: darkUrl, light: lightUrl });
+      })
+      .catch(() => {
+        // Ignore SVG preview errors
+      });
+
+    return () => {
+      cancelled = true;
+      if (darkUrl) URL.revokeObjectURL(darkUrl);
+      if (lightUrl) URL.revokeObjectURL(lightUrl);
+    };
+  }, [
+    previewOpen,
+    includesTerminalCardSvgs,
+    readmeConfig.terminalCard,
+    creatureConfig,
+    snapshot,
+  ]);
 
   const allTimeZones = useMemo(() => {
     const supported = getSupportedTimeZones();
@@ -378,6 +468,20 @@ export function TokenPublishScreen({
             },
           ]
         : []),
+      ...(includesTerminalCardSvgs
+        ? [
+            {
+              path: "readme-assets/profile-dark.svg",
+              size: "Terminal SVG (Dark)",
+              kind: "image" as const,
+            },
+            {
+              path: "readme-assets/profile-light.svg",
+              size: "Terminal SVG (Light)",
+              kind: "image" as const,
+            },
+          ]
+        : []),
       ...customImages.map((img) => ({
         path: img.repoPath,
         size: `${formatFileBytes(img.webpSizeBytes)} (${img.width} by ${img.height})`,
@@ -426,6 +530,7 @@ export function TokenPublishScreen({
     return items;
   }, [
     includesCreatureBinary,
+    includesTerminalCardSvgs,
     customImages,
     readmeMarkdown,
     configJson,
@@ -509,6 +614,38 @@ export function TokenPublishScreen({
           path: img.repoPath,
           data: new Uint8Array(await img.webpBlob.arrayBuffer()),
         });
+      }
+
+      if (includesTerminalCardSvgs) {
+        const termCfg = resolveTerminalCardConfig(readmeConfig.terminalCard);
+        const [darkMedia, lightMedia] = await Promise.all([
+          renderTerminalCardMediaDataUri(termCfg, creatureConfig, "dark"),
+          renderTerminalCardMediaDataUri(termCfg, creatureConfig, "light"),
+        ]);
+        const darkSvg = buildTerminalCardSvg(
+          termCfg,
+          creatureConfig,
+          snapshot,
+          "dark",
+          darkMedia
+        );
+        const lightSvg = buildTerminalCardSvg(
+          termCfg,
+          creatureConfig,
+          snapshot,
+          "light",
+          lightMedia
+        );
+        entries.push(
+          {
+            path: "readme-assets/profile-dark.svg",
+            data: encoder.encode(darkSvg),
+          },
+          {
+            path: "readme-assets/profile-light.svg",
+            data: encoder.encode(lightSvg),
+          }
+        );
       }
 
       if (includeShareCard && readmeConfig.bannerSource !== "custom-image") {
@@ -612,6 +749,38 @@ export function TokenPublishScreen({
           base64Content: await blobToBase64(customAsset.webpBlob),
           message: `feat: add ${customAsset.repoPath}`,
         });
+      }
+
+      if (includesTerminalCardSvgs) {
+        const termCfg = resolveTerminalCardConfig(readmeConfig.terminalCard);
+        const [darkMedia, lightMedia] = await Promise.all([
+          renderTerminalCardMediaDataUri(termCfg, creatureConfig, "dark"),
+          renderTerminalCardMediaDataUri(termCfg, creatureConfig, "light"),
+        ]);
+        files.push(
+          {
+            path: "readme-assets/profile-dark.svg",
+            content: buildTerminalCardSvg(
+              termCfg,
+              creatureConfig,
+              snapshot,
+              "dark",
+              darkMedia
+            ),
+            message: "feat: update dark terminal profile card SVG",
+          },
+          {
+            path: "readme-assets/profile-light.svg",
+            content: buildTerminalCardSvg(
+              termCfg,
+              creatureConfig,
+              snapshot,
+              "light",
+              lightMedia
+            ),
+            message: "feat: update light terminal profile card SVG",
+          }
+        );
       }
 
       files.push(
@@ -1766,6 +1935,18 @@ export function TokenPublishScreen({
                       ? {
                           "./creature.webp": creaturePreviewUrl,
                           "creature.webp": creaturePreviewUrl,
+                        }
+                      : {}),
+                    ...(activeTerminalPreviewUrls
+                      ? {
+                          "./readme-assets/profile-dark.svg":
+                            activeTerminalPreviewUrls.dark,
+                          "readme-assets/profile-dark.svg":
+                            activeTerminalPreviewUrls.dark,
+                          "./readme-assets/profile-light.svg":
+                            activeTerminalPreviewUrls.light,
+                          "readme-assets/profile-light.svg":
+                            activeTerminalPreviewUrls.light,
                         }
                       : {}),
                   }}
