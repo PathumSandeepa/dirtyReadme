@@ -21,7 +21,7 @@
 
 ## Why DirtyReadme
 
-Most developers want a clean, expressive GitHub profile README without fighting raw HTML tables, broken badge URLs, or local generators.
+Build a clean, expressive GitHub profile README—without wrestling with raw HTML tables, broken badges, or local setup.
 
 **DirtyReadme** runs 100% in your browser with zero sign-up and zero backend:
 
@@ -95,7 +95,7 @@ Review every generated file (`README.md`, `readme-assets/`, optional `creature.w
 4. **Publish** — Review your file bundle and commit everything atomically from your browser, or download a `.zip` archive to push manually.
 
 ---
-
+ 
 ## Privacy & Security
 
 DirtyReadme runs **entirely client-side** in your browser with no backend server or database:
