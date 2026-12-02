@@ -1,6 +1,6 @@
 <div align="center">
 
-# DirtyReadme
+## DirtyReadme
 
 **A calm, browser-only GitHub Profile README Studio — design visually, build from scratch or from templates, drag and drop sections, and push in one commit.**
 
